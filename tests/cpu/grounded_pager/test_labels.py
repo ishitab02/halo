@@ -1,0 +1,221 @@
+"""Labels and gold evidence. The answer is the injected root and fault. Gold lines are exactly the root's diagnostic
+lines, trigger events and metric; victim lines and red herrings are never gold. The blame chain from the alerted
+service ends at the root."""
+
+import functools
+import re
+from collections import Counter
+
+import pytest
+
+from scripts.grounded_pager import generate, render, task
+from scripts.grounded_pager.faults import (
+    COLLATERAL_WARNINGS,
+    FAMILIES,
+    UNNAMED_VICTIM_ERRORS,
+    UNNAMED_VICTIM_WARNINGS,
+    VICTIM_ERRORS,
+    VICTIM_WARNINGS,
+)
+from scripts.grounded_pager.topology import QUEUE
+
+SAMPLE = 500
+
+
+@functools.cache
+def _incidents(split: str) -> tuple[generate.Incident, ...]:
+    spec = task.SPLITS[split]
+    count = min(SAMPLE, spec.size or SAMPLE)
+    return tuple(generate.build_incident(split, spec.first_seed + offset) for offset in range(count))
+
+
+@functools.cache
+def _pattern(phrasing: str) -> re.Pattern:
+    return re.compile(re.sub(r"\\\{\w+\\\}", ".+?", re.escape(phrasing)))
+
+
+def _matches(text: str, phrasings: tuple[str, ...]) -> bool:
+    return any(_pattern(phrasing).fullmatch(text) for phrasing in phrasings)
+
+
+def _lines(incident: generate.Incident, section: str) -> list[render.NumberedLine]:
+    return [line for line in incident.bundle.lines if line.section == section]
+
+
+def _reaches(incident: generate.Incident, start: str, goal: str) -> bool:
+    seen, frontier = {start}, [start]
+    while frontier:
+        frontier = [callee for name in frontier for callee in incident.topology.callees(name) if callee not in seen]
+        seen.update(frontier)
+    return goal in seen
+
+
+def test_registry_is_the_task_vocabulary():
+    assert tuple(FAMILIES) == task.FAULTS
+    assert all(family.fault == fault for fault, family in FAMILIES.items())
+
+
+def test_each_family_has_distinct_phrasings():
+    diagnostics = [phrasing for family in FAMILIES.values() for phrasing in family.diagnostics]
+    symptoms = [phrasing for family in FAMILIES.values() for phrasing in family.victim_symptoms]
+    for family in FAMILIES.values():
+        assert len(set(family.diagnostics)) == len(family.diagnostics) >= 4
+        assert len(set(family.victim_symptoms)) == len(family.victim_symptoms) >= 4
+    assert len(set(diagnostics)) == len(diagnostics)
+    neutral = VICTIM_ERRORS + VICTIM_WARNINGS + UNNAMED_VICTIM_ERRORS + UNNAMED_VICTIM_WARNINGS + COLLATERAL_WARNINGS
+    assert len(set(neutral)) == len(neutral)
+    assert not set(diagnostics) & set(symptoms + list(neutral))
+    assert all("{dep}" in phrasing for phrasing in VICTIM_ERRORS + VICTIM_WARNINGS)
+    assert not any("{" in phrasing.replace("{ms}", "").replace("{k}", "") for phrasing in UNNAMED_VICTIM_ERRORS)
+    assert not any("{" in phrasing.replace("{ms}", "").replace("{k}", "") for phrasing in UNNAMED_VICTIM_WARNINGS)
+    assert len({family.metric_name for family in FAMILIES.values()}) == len(FAMILIES)
+
+
+@pytest.mark.parametrize("split", tuple(task.SPLITS))
+def test_answer_is_the_injected_root_and_fault(split):
+    for incident in _incidents(split):
+        item = incident.item
+        assert item["answer"] == f"{item['root_service']}|{item['fault_family']}"
+        assert item["fault_family"] in task.SPLITS[split].faults
+        assert item["root_service"] in incident.topology.services
+        map_rows = "\n".join(incident.topology.map_lines())
+        assert re.search(rf"(?<![a-z0-9_]){item['root_service']}(?![a-z0-9_])", map_rows)
+        assert map_rows in incident.bundle.text
+
+
+@pytest.mark.parametrize("split", tuple(task.SPLITS))
+def test_gold_is_exactly_the_root_evidence(split):
+    for incident in _incidents(split):
+        root, family = incident.item["root_service"], FAMILIES[incident.item["fault_family"]]
+        by_id = {line.line_id: line for line in incident.bundle.lines}
+        gold_ids = incident.item["gold_evidence"]
+        assert gold_ids and len(set(gold_ids)) == len(gold_ids) and set(gold_ids) <= set(by_id)
+        assert gold_ids == [line.line_id for line in incident.bundle.lines if line.record.gold]
+        for line_id in gold_ids:
+            assert by_id[line_id].record.service == root
+            assert re.search(rf"(?<![a-z0-9]){root}(?![a-z0-9])", by_id[line_id].text)
+
+        logs = [line.record for line in _lines(incident, render.LOGS)]
+        gold_logs = [log for log in logs if log.gold]
+        assert len(gold_logs) >= 2
+        assert gold_logs == [log for log in logs if log.service == root and log.t >= incident.t0]
+        assert all(log.role == render.ROOT and log.level != render.INFO for log in gold_logs)
+
+        events = [line.record for line in _lines(incident, render.EVENTS)]
+        assert [event for event in events if event.gold] == [event for event in events if event.service == root]
+        assert all(event.t >= incident.t0 for event in events if event.gold)
+
+        metrics = [line.record for line in _lines(incident, render.METRICS)]
+        gold_metrics = [metric for metric in metrics if metric.gold]
+        assert gold_metrics == [metric for metric in metrics if metric.service == root]
+        assert [metric.name for metric in gold_metrics] == [family.metric_name]
+        assert gold_metrics[0].before != gold_metrics[0].after
+
+
+@pytest.mark.parametrize("split", tuple(task.SPLITS))
+def test_gold_lines_read_as_their_family_and_nothing_else_does(split):
+    for incident in _incidents(split):
+        family = FAMILIES[incident.item["fault_family"]]
+        for log in (line.record for line in _lines(incident, render.LOGS)):
+            if log.gold:
+                assert _matches(log.text, family.diagnostics), log.text
+            else:
+                assert not any(_matches(log.text, other.diagnostics) for other in FAMILIES.values()), log.text
+
+
+@pytest.mark.parametrize("split", tuple(task.SPLITS))
+def test_victims_and_red_herrings_are_never_gold(split):
+    for incident in _incidents(split):
+        root = incident.item["root_service"]
+        logs = [line.record for line in _lines(incident, render.LOGS)]
+        victims = {log.service for log in logs if log.role == render.VICTIM}
+        assert victims and root not in victims
+        for log in logs:
+            if log.role != render.ROOT:
+                assert not log.gold
+            if log.role != render.ROOT and log.service == root:
+                assert log.role == render.BACKGROUND and log.t < incident.t0
+            if log.role == render.VICTIM:
+                assert log.t > incident.t0 and log.level != render.INFO
+            if log.level == render.ERROR and log.t < incident.t0:
+                assert log.role == render.HERRING
+        assert not any(line.record.gold for line in incident.bundle.lines if line.record.service in victims)
+
+
+@pytest.mark.parametrize("split", tuple(task.SPLITS))
+def test_alert_names_a_victim_downstream_of_which_the_fault_sits(split):
+    for incident in _incidents(split):
+        root = incident.item["root_service"]
+        named = re.match(r'INCIDENT: alert "([a-z0-9_]+) ', incident.bundle.text).group(1)
+        assert named == incident.alert_victim != root
+        logs = [line.record for line in _lines(incident, render.LOGS)]
+        assert any(log.role == render.VICTIM and log.service == named for log in logs)
+        if QUEUE in FAMILIES[incident.item["fault_family"]].requires:
+            (queue,) = incident.topology.of_kind(QUEUE)
+            assert _reaches(incident, named, queue) and queue in incident.topology.callees(root)
+        else:
+            assert _reaches(incident, named, root)
+
+
+@pytest.mark.parametrize("split", tuple(task.SPLITS))
+def test_blame_chain_from_the_alert_ends_at_the_root(split):
+    """Each victim's first line names the dependency it sees failing, or reads as the family's direct symptom."""
+    for incident in _incidents(split):
+        root, family = incident.item["root_service"], FAMILIES[incident.item["fault_family"]]
+        direct = dict(family.first_victims(incident.topology, root))
+        first_lines: dict[str, str] = {}
+        for log in (line.record for line in _lines(incident, render.LOGS)):
+            if log.role == render.VICTIM:
+                first_lines.setdefault(log.service, log.text)
+        current, walked = incident.alert_victim, []
+        while current not in direct:
+            walked.append(current)
+            assert len(walked) <= len(incident.topology.services), incident.item["id"]
+            blamed = [
+                callee
+                for callee in incident.topology.callees(current)
+                if re.search(rf"(?<![a-z0-9_]){callee}(?![a-z0-9_])", first_lines[current])
+            ]
+            assert len(blamed) == 1 and blamed[0] in first_lines, (incident.item["id"], current)
+            (current,) = blamed
+        text = first_lines[current]
+        names_dependency = re.search(rf"(?<![a-z0-9_]){direct[current]}(?![a-z0-9_])", text)
+        assert names_dependency or _matches(text, family.victim_symptoms), (incident.item["id"], text)
+
+
+@pytest.mark.parametrize("split", ("train", "gate", "heldout"))
+def test_multi_hop_victims_are_common(split):
+    def relayed(incident):
+        root, family = incident.item["root_service"], FAMILIES[incident.item["fault_family"]]
+        direct = dict(family.first_victims(incident.topology, root))
+        logs = [line.record for line in _lines(incident, render.LOGS)]
+        return any(log.role == render.VICTIM and log.service not in direct for log in logs)
+
+    assert sum(relayed(incident) for incident in _incidents(split)) / len(_incidents(split)) >= 0.6
+
+
+@pytest.mark.parametrize("split", ("train", "gate"))
+def test_root_position_is_not_a_shortcut(split):
+    incidents = _incidents(split)
+    kinds = Counter(incident.topology.kinds[incident.item["root_service"]] for incident in incidents)
+    assert len(kinds) >= 5
+    assert max(kinds.values()) / len(incidents) <= 0.5
+    with_dependencies = sum(bool(i.topology.callees(i.item["root_service"])) for i in incidents) / len(incidents)
+    assert 0.3 <= with_dependencies <= 0.8
+
+
+@pytest.mark.parametrize("split", ("train", "gate", "heldout"))
+def test_victim_lines_do_not_always_name_the_family(split):
+    def names_family(incident):
+        symptoms = FAMILIES[incident.item["fault_family"]].victim_symptoms
+        return any(
+            line.record.role == render.VICTIM and _matches(line.record.text, symptoms)
+            for line in _lines(incident, render.LOGS)
+        )
+
+    share = sum(names_family(incident) for incident in _incidents(split)) / len(_incidents(split))
+    assert 0.25 <= share <= 0.65
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-v"]))
