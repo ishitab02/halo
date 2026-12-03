@@ -1,0 +1,53 @@
+# Online GRPO on Grounded Pager incidents, run A: rewarding the exact root-cause label alone.
+# Rows: {"prompt": [system, user], "answer": "<label>"}; each row carries its own system turn, so no system_prompt is set.
+# Set model_name_or_path to the merged SFT checkpoint, start a vLLM server serving it on a GPU of its own, then:
+#   CUDA_VISIBLE_DEVICES=1 halo launch grpo/online examples/grpo/online/whitecircle/qwen3-4b-grounded-pager-accuracy.yaml
+# One optimizer step trains 16 x 8 = 128 completions: 16 prompts with 8 completions each.
+# On less memory, --per_device_train_batch_size=4 --gradient_accumulation_steps=32 keeps the same 128.
+# See agent-docs/training-methods/grpo/online.md.
+
+# --- Model ---
+model_name_or_path: your-namespace/grounded-pager-qwen3-4b-sft
+
+# --- Dataset ---
+# A placeholder path; a relative path resolves against the repository root under `halo launch`.
+dataset: grounded-pager-data/train_grpo.jsonl
+test_size: 0.01
+prompt_field: prompt
+answer_field: answer
+
+# --- Rewards ---
+rewards:
+  - source: accuracy                    # the last \boxed{} equals the answer
+
+# --- GRPO ---
+beta: 0.04                              # KL anchor to a frozen copy of model_name_or_path
+num_generations: 8
+temperature: 1.0
+loss_type: grpo
+scale_rewards: batch
+
+# --- Training ---
+per_device_train_batch_size: 16         # completions per micro-batch, not prompts
+gradient_accumulation_steps: 8
+learning_rate: 1.0e-06
+lr_scheduler_type: constant
+seed: 42
+max_steps: 200
+
+# --- Sequence Lengths ---
+max_prompt_length: 3200                 # a longer rendered prompt is dropped, never cut
+max_completion_length: 384
+
+# --- vLLM generation ---
+use_vllm: true
+vllm_mode: server
+vllm_server_host: 127.0.0.1
+vllm_server_port: 8000
+
+# --- Output ---
+output_dir: checkpoints/grounded-pager-grpo-accuracy
+save_strategy: steps
+save_steps: 50
+logging_steps: 1
+report_to: []

@@ -1,0 +1,57 @@
+# Offline GRPO: Qwen3-4B on Grounded Pager incidents from saved completions and rewards. One GPU, full fine-tune.
+# Rows: {"prompt": [system, user], "completions": [[assistant], ...], "rewards": [...]}; a group is one row.
+# `halo run score-offline-grpo` writes the rewards column from a training config's reward terms.
+# Set model_name_or_path to the merged SFT checkpoint. The dataset path is a placeholder; a relative path
+# resolves against the repository root under `halo launch`.
+# Launch: PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True halo launch grpo/offline <this config>
+#   or: PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python scripts/training/grpo/offline.py <this config>
+# See agent-docs/training-methods/grpo/offline.md.
+
+# --- Model ---
+model_name_or_path: your-namespace/grounded-pager-qwen3-4b-sft
+use_peft: false
+
+# --- Dataset ---
+dataset:
+- grounded-pager-data/offline_round1.jsonl
+test_size: 0.01
+remove_unused_columns: false
+
+# --- Offline GRPO Hyperparameters ---
+loss_type: dapo                       # token mean over the step, each row weighted 1/group_size
+initial_min_log_prob: -0.5            # schedules to -3.0
+kl_beta: 0.05                         # KL to the starting policy, computed once before step 1, so no second model in memory
+
+# --- Training ---
+per_device_train_batch_size: 8        # completions per micro-batch
+per_device_eval_batch_size: 8
+num_train_epochs: 1.0
+gradient_accumulation_steps: 8        # 64 completions per optimizer step
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 5.0e-06
+lr_scheduler_type: cosine
+warmup_steps: 10
+weight_decay: 0.01
+seed: 42
+
+# --- Sequence Lengths ---
+max_prompt_length: 3200               # a longer prompt is cut from the left, losing its opening turns first
+max_completion_length: 384
+
+# --- Output ---
+output_dir: checkpoints/grounded-pager-offline-r1
+save_strategy: epoch                  # one checkpoint, at the end of the single epoch
+save_only_model: true
+eval_strategy: "no"
+generate_eval_examples: false
+
+# --- Logging ---
+logging_steps: 1
+logging_first_step: true
+report_to: none
+
+# --- Data ---
+dataloader_num_workers: 2
+dataloader_drop_last: true

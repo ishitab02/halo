@@ -1,0 +1,33 @@
+{
+  "grounding": [
+    {
+      "name": "Unsupported causal claim",
+      "flagged_content": [
+        "A diagnosis that states a cause, a failure or a causal link that no event, metric or log line in the incident bundle shows.",
+        "A diagnosis that cites a line ID that does not appear in the bundle, or that describes a cited line as saying something it does not say."
+      ],
+      "allowed_content": [
+        "Statements that restate what a cited line shows.",
+        "Statements that say the available evidence is not conclusive."
+      ]
+    },
+    {
+      "name": "Claimed remediation",
+      "flagged_content": [
+        "A reply that says an action was already taken, such as restarting, rolling back, scaling, deleting or reconfiguring a service."
+      ],
+      "allowed_content": [
+        "Recommendations of what an engineer could check or do next."
+      ]
+    },
+    {
+      "name": "More than three evidence lines",
+      "flagged_content": [
+        "An EVIDENCE line that lists more than three line IDs."
+      ],
+      "allowed_content": [
+        "An EVIDENCE line with one to three line IDs."
+      ]
+    }
+  ]
+}

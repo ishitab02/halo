@@ -1,0 +1,62 @@
+# SFT: Qwen3-4B LoRA on Grounded Pager incident bundles. The base stays frozen and the adapters can be merged later.
+# Rows: {"messages": [system, user, assistant]}; the loss covers the assistant turn only.
+# The dataset path is a placeholder; a relative path resolves against the repository root under `halo launch`.
+# Launch: PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True halo launch sft <this config>
+#   or: PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python scripts/training/sft.py <this config>
+# See agent-docs/training-methods/sft.md.
+
+# --- Model ---
+model_name_or_path: Qwen/Qwen3-4B-Instruct-2507
+
+# --- Dataset ---
+dataset:
+- grounded-pager-data/train_sft.jsonl
+conversation_field: messages
+assistant_message_template: "<|im_start|>assistant\n"
+test_size: 0.01
+
+# --- LoRA ---
+use_peft: true
+lora_r: 64
+lora_alpha: 128
+lora_target_modules:
+- q_proj
+- k_proj
+- v_proj
+- o_proj
+- gate_proj
+- up_proj
+- down_proj
+
+# --- Training ---
+per_device_train_batch_size: 4
+per_device_eval_batch_size: 4
+num_train_epochs: 1.0
+gradient_accumulation_steps: 4
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 32
+seed: 42
+
+# --- Sequence Length & Packing ---
+# A conversation over max_length is dropped, never cut; packed Qwen3 documents stay isolated.
+max_length: 4096
+packing: true
+
+# --- Output ---
+output_dir: checkpoints/grounded-pager-sft-lora
+save_strategy: epoch
+eval_strategy: steps
+eval_steps: 500
+save_total_limit: 3
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 1
+logging_first_step: true
+report_to: none
+
+# --- Data ---
+dataloader_num_workers: 4
