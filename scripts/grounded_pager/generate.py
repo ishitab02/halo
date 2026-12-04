@@ -18,10 +18,14 @@ from scripts.grounded_pager import task  # noqa: E402
 from scripts.grounded_pager.faults import (  # noqa: E402
     COLLATERAL_WARNINGS,
     FAMILIES,
+    PRESSURE_METRICS,
+    PRESSURE_SYMPTOMS,
     UNNAMED_VICTIM_ERRORS,
     UNNAMED_VICTIM_WARNINGS,
     VICTIM_ERRORS,
     VICTIM_WARNINGS,
+    BadDeploy,
+    ConfigError,
     FaultFamily,
 )
 from scripts.grounded_pager.render import (  # noqa: E402
@@ -64,6 +68,9 @@ DIRECT_NAMED_SHARE = 0.2
 RELAYED_NAMED_SHARE = 0.5
 COLLATERAL_SHARE = 0.7
 DEPENDENCY_LINE_SHARE = 0.6
+PRESSURE_SHARE = 0.7
+LATE_FAULT_SHARE = 0.55
+LATE_FAULT = "late_fault_elsewhere"
 
 QUIET = "quiet"
 NORMAL = "normal"
@@ -135,9 +142,7 @@ GC_PAUSES = (
 )
 HEALTH_FLAP_EVENTS = ("health check {svc}: failing (1/3 probes)", "health check {svc}: passing again")
 HEALTH_FLAP_LINE = "readiness probe timed out once, recovered on next probe"
-UNRELATED_DEPLOY_EVENT = "deploy {svc} {old} -> {new} completed, {n}/{n} pods ready"
 UNRELATED_DEPLOY_LINE = "started build {new}, health checks passing"
-CONFIG_RELOAD_EVENT = "config change {svc}: log_level set to {level} (rev {a} -> {b})"
 CONFIG_RELOAD_LINE = "config rev {b} loaded, all fields valid"
 CERT_RENEWAL_EVENT = "cert_manager: certificate {svc}_tls renewed, valid for {n} days"
 TRANSIENT_429_LINE = "429 from partner sandbox endpoint, succeeded on retry {few}"
@@ -166,6 +171,7 @@ class Scene:
     """The records of one incident while it is built; times are seconds from the window start."""
 
     topology: Topology
+    pool: str
     root: str
     t0: int
     end: int
@@ -203,6 +209,7 @@ class Incident:
     topology: Topology
     t0: int
     alert_victim: str
+    alert_at: int
     root_mode: str
 
 
@@ -215,7 +222,7 @@ def _unrelated_deploy(scene: Scene, rng: random.Random) -> None:
     service = scene.bystander(rng, DEPLOYABLE)
     old, new = _version(rng)
     at = rng.randint(30, scene.t0 - 240)
-    text = UNRELATED_DEPLOY_EVENT.format(svc=service, old=old, new=new, n=rng.randint(2, 6))
+    text = rng.choice(BadDeploy.rollouts.of(scene.pool)).format(root=service, old=old, new=new, pods=rng.randint(2, 6))
     scene.events.append(EventRecord(at, service, text))
     scene.herring_log(at + rng.randint(5, 40), service, INFO, UNRELATED_DEPLOY_LINE.format(new=new))
 
@@ -261,7 +268,10 @@ def _metric_bump_unrelated(scene: Scene, rng: random.Random) -> None:
 def _benign_config_reload(scene: Scene, rng: random.Random) -> None:
     service = scene.bystander(rng, DEPLOYABLE)
     at, rev = rng.randint(30, scene.t0 - 120), rng.randint(12, 480)
-    text = CONFIG_RELOAD_EVENT.format(svc=service, level=rng.choice(("info", "debug", "warn")), a=rev, b=rev + 1)
+    level = rng.choice(("info", "debug", "warn"))
+    text = rng.choice(ConfigError.changes.of(scene.pool)).format(
+        root=service, field="log_level", bad=level, was=rev, rev=rev + 1
+    )
     scene.events.append(EventRecord(at, service, text))
     scene.herring_log(at + rng.randint(2, 20), service, INFO, CONFIG_RELOAD_LINE.format(b=rev + 1))
 
@@ -350,10 +360,11 @@ def _draw_root_mode(rng: random.Random) -> str:
 
 def _add_root_evidence(scene: Scene, family: FaultFamily, details: dict, mode: str, rng: random.Random) -> int:
     """Add the gold records (diagnostic lines, trigger events, metric); return when the root first fails callers."""
-    count = rng.randint(7, 9) if mode == LOUD else rng.randint(2, 4)
+    count = rng.randint(5, 6) if mode == LOUD else rng.randint(1, 2) if mode == QUIET else rng.randint(2, 3)
     first = scene.t0 + rng.randint(3, 45)
     times = sorted([first] + [rng.randint(first, min(first + 300, scene.end - 20)) for _ in range(count - 1)])
-    order = rng.sample(family.diagnostics, len(family.diagnostics))
+    diagnostics = family.diagnostics.of(scene.pool)
+    order = rng.sample(diagnostics, len(diagnostics))
     if mode == NORMAL:
         levels = [rng.choice((WARN, ERROR)) for _ in range(count)]
         if ERROR not in levels:
@@ -364,7 +375,7 @@ def _add_root_evidence(scene: Scene, family: FaultFamily, details: dict, mode: s
         text = order[index % len(order)].format_map(details)
         scene.logs.append(LogRecord(at, scene.root, level, text, ROOT, gold=True))
     effect = first
-    for offset, phrasing in family.trigger_events(rng):
+    for offset, phrasing in family.trigger_events(scene.pool, rng):
         scene.events.append(EventRecord(scene.t0 + offset, scene.root, phrasing.format_map(details), gold=True))
         effect = max(effect, scene.t0 + offset)
     before, after = family.faulted_metric(rng)
@@ -421,17 +432,63 @@ def _add_victim_symptoms(
             named = index == 0 or rng.random() < named_share
             fill = seen | {"dep": victim.dep, "ms": rng.choice((1000, 2000, 3000, 5000)), "k": rng.randint(2, 5)}
             if level == WARN and not named and bystanders and rng.random() < COLLATERAL_SHARE:
-                phrasing, fill = rng.choice(COLLATERAL_WARNINGS), {"other": rng.choice(bystanders)}
+                phrasing, fill = rng.choice(COLLATERAL_WARNINGS.of(scene.pool)), {"other": rng.choice(bystanders)}
             elif level == WARN:
-                phrasing = rng.choice(VICTIM_WARNINGS if named else UNNAMED_VICTIM_WARNINGS)
+                phrasing = rng.choice((VICTIM_WARNINGS if named else UNNAMED_VICTIM_WARNINGS).of(scene.pool))
             elif not named:
-                phrasing = rng.choice(UNNAMED_VICTIM_ERRORS)
+                phrasing = rng.choice(UNNAMED_VICTIM_ERRORS.of(scene.pool))
             elif explicit and victim.hop == 1 and rng.random() < 0.6:
-                phrasing = rng.choice(family.victim_symptoms)
+                phrasing = rng.choice(family.victim_symptoms.of(scene.pool))
             else:
-                phrasing = rng.choice(VICTIM_ERRORS)
+                phrasing = rng.choice(VICTIM_ERRORS.of(scene.pool))
             spare = 0 if victim.name == alert_victim or index == 0 else 1
             scene.logs.append(LogRecord(at, victim.name, level, phrasing.format_map(fill), VICTIM, spare=spare))
+
+
+def _add_victim_pressure(scene: Scene, rng: random.Random) -> None:
+    """A victim backs up behind its failing dependency and shows resource trouble of its own, later than its first
+    symptom. Victims further from the root are preferred, so the lines seldom name the root."""
+    relayed = [victim for victim in scene.victims.values() if victim.hop > 1]
+    pressed = rng.sample(relayed, min(len(relayed), rng.randint(1, 2))) or [rng.choice(list(scene.victims.values()))]
+    for victim in pressed:
+        last = min(victim.onset + 420, scene.end - 5)
+        for _ in range(rng.randint(1, 2)):
+            text = rng.choice(PRESSURE_SYMPTOMS.of(scene.pool)).format(
+                dep=victim.dep, n=rng.choice((16, 32, 64, 100)), w=rng.randint(12, 90), pct=rng.randint(88, 96)
+            )
+            at = rng.randint(min(victim.onset + 1, last), last)
+            scene.logs.append(LogRecord(at, victim.name, rng.choice((WARN, ERROR)), text, VICTIM, spare=1))
+        name, unit, low, high, peak_low, peak_high = rng.choice(PRESSURE_METRICS)
+        scene.add_metric(
+            MetricRecord(victim.name, name, str(rng.randint(low, high)), str(rng.randint(peak_low, peak_high)), unit)
+        )
+
+
+def _add_late_fault(scene: Scene, faults: tuple[str, ...], alert_at: int, rng: random.Random) -> bool:
+    """A second, unrelated fault on a bystander that starts after the alert fired, so it cannot be the cause."""
+    options = []
+    for fault in faults:
+        family = FAMILIES[fault]
+        options += [
+            (family, name)
+            for name in family.root_candidates(scene.topology)
+            if name != scene.root and name not in scene.victims
+        ]
+    if not options:
+        return False
+    family, service = rng.choice(options)
+    details = {"root": service, **family.details(scene.topology, service, rng)}
+    start = rng.randint(alert_at + 15, scene.end - 5)
+    for phrasing in rng.sample(family.diagnostics.of(scene.pool), rng.randint(1, 2)):
+        at = rng.randint(start, scene.end - 1)
+        scene.herring_log(at, service, rng.choice((WARN, ERROR)), phrasing.format_map(details))
+    immediate = [phrasing for offset, phrasing in family.trigger_events(scene.pool, rng) if offset == 0]
+    if immediate:
+        scene.events.append(EventRecord(start, service, immediate[0].format_map(details)))
+    if rng.random() < 0.5:
+        before, after = family.faulted_metric(rng)
+        scene.add_metric(MetricRecord(service, family.metric_name, before, after, family.metric_unit))
+    return True
 
 
 def _add_baseline_events(scene: Scene, rng: random.Random) -> None:
@@ -529,7 +586,7 @@ def build_incident(split: str, seed: int) -> Incident:
     root = family.choose_root(topology, rng)
     details = {"root": root, **family.details(topology, root, rng)}
     window = rng.randint(20, 40) * 60
-    scene = Scene(topology, root, t0=rng.randint(window * 3 // 10, window // 2), end=window)
+    scene = Scene(topology, spec.name_pool, root, t0=rng.randint(window * 3 // 10, window // 2), end=window)
     mode = _draw_root_mode(rng)
     effect = _add_root_evidence(scene, family, details, mode, rng)
     _propagate(scene, family, effect + rng.randint(2, 10), rng)
@@ -545,6 +602,11 @@ def build_incident(split: str, seed: int) -> Incident:
             add(scene, rng)
         if scene.size() > size:
             red_herrings.append(tag)
+    if rng.random() < PRESSURE_SHARE:
+        _add_victim_pressure(scene, rng)
+    others = tuple(fault for fault in dict.fromkeys(spec.faults + task.TRAIN_FAULTS) if fault != family.fault)
+    if rng.random() < LATE_FAULT_SHARE and _add_late_fault(scene, others, alert_at, rng):
+        red_herrings.append(LATE_FAULT)
     _add_baseline_events(scene, rng)
     _add_victim_metrics(scene, alert_victim, rng)
     _add_steady_metrics(scene, rng)
@@ -569,7 +631,7 @@ def build_incident(split: str, seed: int) -> Incident:
         "red_herrings": red_herrings,
         "prompt": task.build_prompt(bundle.text),
     }
-    return Incident(item, bundle, topology, scene.t0, alert_victim, mode)
+    return Incident(item, bundle, topology, scene.t0, alert_victim, alert_at, mode)
 
 
 def build_item(split: str, seed: int) -> dict:

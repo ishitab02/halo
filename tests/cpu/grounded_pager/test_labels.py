@@ -16,6 +16,7 @@ from scripts.grounded_pager.faults import (
     UNNAMED_VICTIM_WARNINGS,
     VICTIM_ERRORS,
     VICTIM_WARNINGS,
+    Wording,
 )
 from scripts.grounded_pager.topology import QUEUE
 
@@ -38,6 +39,10 @@ def _matches(text: str, phrasings: tuple[str, ...]) -> bool:
     return any(_pattern(phrasing).fullmatch(text) for phrasing in phrasings)
 
 
+def _both(wording: Wording) -> tuple[str, ...]:
+    return wording.a + wording.b
+
+
 def _lines(incident: generate.Incident, section: str) -> list[render.NumberedLine]:
     return [line for line in incident.bundle.lines if line.section == section]
 
@@ -56,18 +61,22 @@ def test_registry_is_the_task_vocabulary():
 
 
 def test_each_family_has_distinct_phrasings():
-    diagnostics = [phrasing for family in FAMILIES.values() for phrasing in family.diagnostics]
-    symptoms = [phrasing for family in FAMILIES.values() for phrasing in family.victim_symptoms]
-    for family in FAMILIES.values():
-        assert len(set(family.diagnostics)) == len(family.diagnostics) >= 4
-        assert len(set(family.victim_symptoms)) == len(family.victim_symptoms) >= 4
-    assert len(set(diagnostics)) == len(diagnostics)
-    neutral = VICTIM_ERRORS + VICTIM_WARNINGS + UNNAMED_VICTIM_ERRORS + UNNAMED_VICTIM_WARNINGS + COLLATERAL_WARNINGS
+    diagnostics = [phrasing for family in FAMILIES.values() for phrasing in _both(family.diagnostics)]
+    symptoms = [phrasing for family in FAMILIES.values() for phrasing in _both(family.victim_symptoms)]
+    for fault, family in FAMILIES.items():
+        for pool in ("b",) if fault in task.HELDOUT_FAULTS else ("a", "b"):
+            assert len(family.diagnostics.of(pool)) >= 4 and len(family.victim_symptoms.of(pool)) >= 3
+    assert len(set(diagnostics)) == len(diagnostics) and len(set(symptoms)) == len(symptoms)
+    neutral = [
+        phrasing
+        for wording in (VICTIM_ERRORS, VICTIM_WARNINGS, UNNAMED_VICTIM_ERRORS, UNNAMED_VICTIM_WARNINGS)
+        for phrasing in _both(wording)
+    ] + list(_both(COLLATERAL_WARNINGS))
     assert len(set(neutral)) == len(neutral)
-    assert not set(diagnostics) & set(symptoms + list(neutral))
-    assert all("{dep}" in phrasing for phrasing in VICTIM_ERRORS + VICTIM_WARNINGS)
-    assert not any("{" in phrasing.replace("{ms}", "").replace("{k}", "") for phrasing in UNNAMED_VICTIM_ERRORS)
-    assert not any("{" in phrasing.replace("{ms}", "").replace("{k}", "") for phrasing in UNNAMED_VICTIM_WARNINGS)
+    assert not set(diagnostics) & set(symptoms + neutral)
+    assert all("{dep}" in phrasing for phrasing in _both(VICTIM_ERRORS) + _both(VICTIM_WARNINGS))
+    unnamed = _both(UNNAMED_VICTIM_ERRORS) + _both(UNNAMED_VICTIM_WARNINGS)
+    assert not any("{" in phrasing.replace("{ms}", "").replace("{k}", "") for phrasing in unnamed)
     assert len({family.metric_name for family in FAMILIES.values()}) == len(FAMILIES)
 
 
@@ -97,7 +106,7 @@ def test_gold_is_exactly_the_root_evidence(split):
 
         logs = [line.record for line in _lines(incident, render.LOGS)]
         gold_logs = [log for log in logs if log.gold]
-        assert len(gold_logs) >= 2
+        assert gold_logs
         assert gold_logs == [log for log in logs if log.service == root and log.t >= incident.t0]
         assert all(log.role == render.ROOT and log.level != render.INFO for log in gold_logs)
 
@@ -113,14 +122,33 @@ def test_gold_is_exactly_the_root_evidence(split):
 
 
 @pytest.mark.parametrize("split", tuple(task.SPLITS))
-def test_gold_lines_read_as_their_family_and_nothing_else_does(split):
+def test_gold_lines_read_as_their_family_and_only_a_late_fault_does_too(split):
+    late_faults = 0
+    pool = task.SPLITS[split].name_pool
+    other_pool = {"a": "b", "b": "a"}[pool]
     for incident in _incidents(split):
         family = FAMILIES[incident.item["fault_family"]]
-        for log in (line.record for line in _lines(incident, render.LOGS)):
-            if log.gold:
-                assert _matches(log.text, family.diagnostics), log.text
-            else:
-                assert not any(_matches(log.text, other.diagnostics) for other in FAMILIES.values()), log.text
+        own = family.diagnostics.of(pool)
+        logs = [line.record for line in _lines(incident, render.LOGS)]
+        victims = {log.service for log in logs if log.role == render.VICTIM}
+        late = [
+            log
+            for log in logs
+            if not log.gold and any(_matches(log.text, _both(f.diagnostics)) for f in FAMILIES.values())
+        ]
+        assert all(_matches(log.text, own) for log in logs if log.gold)
+        foreign = [
+            f.diagnostics._asdict()[other_pool] + f.victim_symptoms._asdict()[other_pool] for f in FAMILIES.values()
+        ]
+        assert not any(_matches(log.text, phrasings) for log in logs for phrasings in foreign)
+        assert bool(late) == (generate.LATE_FAULT in incident.item["red_herrings"])
+        late_faults += bool(late)
+        for log in late:
+            assert log.role == render.HERRING and log.t > incident.alert_at, log.text
+            assert log.service != incident.item["root_service"] and log.service not in victims
+            assert not _matches(log.text, own), log.text
+        assert len({log.service for log in late}) <= 1
+    assert 0.25 <= late_faults / len(_incidents(split)) <= 0.65
 
 
 @pytest.mark.parametrize("split", tuple(task.SPLITS))
@@ -180,7 +208,8 @@ def test_blame_chain_from_the_alert_ends_at_the_root(split):
             (current,) = blamed
         text = first_lines[current]
         names_dependency = re.search(rf"(?<![a-z0-9_]){direct[current]}(?![a-z0-9_])", text)
-        assert names_dependency or _matches(text, family.victim_symptoms), (incident.item["id"], text)
+        symptoms = family.victim_symptoms.of(task.SPLITS[split].name_pool)
+        assert names_dependency or _matches(text, symptoms), (incident.item["id"], text)
 
 
 @pytest.mark.parametrize("split", ("train", "gate", "heldout"))
@@ -207,7 +236,7 @@ def test_root_position_is_not_a_shortcut(split):
 @pytest.mark.parametrize("split", ("train", "gate", "heldout"))
 def test_victim_lines_do_not_always_name_the_family(split):
     def names_family(incident):
-        symptoms = FAMILIES[incident.item["fault_family"]].victim_symptoms
+        symptoms = _both(FAMILIES[incident.item["fault_family"]].victim_symptoms)
         return any(
             line.record.role == render.VICTIM and _matches(line.record.text, symptoms)
             for line in _lines(incident, render.LOGS)

@@ -117,7 +117,7 @@ def test_generated_bundles_address_no_reader(split):
 
 def test_string_pools_address_no_reader():
     pools = _pool_strings()
-    assert len(pools) > 500 and faults.FAMILIES["disk_full"].diagnostics[0] in pools
+    assert len(pools) > 500 and faults.FAMILIES["disk_full"].diagnostics.a[0] in pools
     assert generate.PRE_FAULT_ERRORS[0] in pools and topology.NAME_POOLS["b"].names()[0] in pools
     for text in pools:
         assert not _flagged(_prose_words(text)), text

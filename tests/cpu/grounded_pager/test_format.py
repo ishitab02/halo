@@ -8,6 +8,7 @@ from collections import Counter
 import pytest
 
 from scripts.grounded_pager import generate, render, task
+from scripts.grounded_pager.faults import BadDeploy
 
 SAMPLE = 500
 SHORTCUT_SAMPLE = 300
@@ -223,11 +224,13 @@ def test_shortcut_guesses_read_names_and_levels():
 
 @pytest.mark.parametrize("split", ("train", "gate"))
 def test_unrelated_deploy_precedes_the_fault_in_about_a_third(split):
+    rollout = tuple(phrasing.split("{")[0] for phrasing in BadDeploy.rollouts.of(task.SPLITS[split].name_pool))
+
     def deployed(incident):
         if "unrelated_deploy" not in incident.item["red_herrings"]:
             return False
         events = [line.record for line in incident.bundle.lines if line.section == render.EVENTS]
-        other = [event for event in events if event.text.startswith("deploy ") and not event.gold]
+        other = [e for e in events if e.text.startswith(rollout) and not e.gold and e.t < incident.alert_at]
         assert len(other) == 1 and other[0].t < incident.t0 and other[0].service != incident.item["root_service"]
         return True
 
@@ -236,7 +239,7 @@ def test_unrelated_deploy_precedes_the_fault_in_about_a_third(split):
 
 def test_every_red_herring_kind_occurs():
     seen = {tag for incident in _incidents("train") for tag in incident.item["red_herrings"]}
-    assert seen == {tag for tag, _, _ in generate.HERRINGS}
+    assert seen == {tag for tag, _, _ in generate.HERRINGS} | {generate.LATE_FAULT}
 
 
 if __name__ == "__main__":

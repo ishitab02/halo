@@ -1,43 +1,97 @@
 """Fault families: each class says where its root sits, how the root reports the fault (log lines, trigger events,
 metric) and what its direct victims show. Also the family-neutral victim symptoms, with and without the failing
-dependency's name."""
+dependency's name. Every phrasing belongs to one name pool, so train and the other splits share no template."""
 
 import random
 from types import MappingProxyType
-from typing import ClassVar
+from typing import ClassVar, NamedTuple
 
 from scripts.grounded_pager.topology import API, EXTERNAL, PROXY, QUEUE, RESOLVER, SERVICE, STORE, Topology
 
-VICTIM_ERRORS = (
-    "upstream {dep} timed out after {ms}ms",
-    "request to {dep} failed: 503 Service Unavailable",
-    "deadline exceeded calling {dep} ({ms}ms)",
-    "5xx from {dep}: giving up after {k} attempts",
-    "circuit breaker OPEN for {dep} after {k} consecutive failures",
-    "{dep} unavailable, returning 500 to client",
+
+class Wording(NamedTuple):
+    """Phrasings of one kind per name pool, so the splits of pool ``a`` and of pool ``b`` share no template."""
+
+    a: tuple[str, ...]
+    b: tuple[str, ...]
+
+    def of(self, pool: str) -> tuple[str, ...]:
+        phrasings = self._asdict()[pool]
+        if not phrasings:
+            raise ValueError(f"no phrasing for name pool {pool!r}; a held-out family is worded for pool b only")
+        return phrasings
+
+
+VICTIM_ERRORS = Wording(
+    a=(
+        "upstream {dep} timed out after {ms}ms",
+        "deadline exceeded calling {dep} ({ms}ms)",
+        "circuit breaker OPEN for {dep} after {k} consecutive failures",
+        "call to {dep} aborted: no response in {ms}ms",
+    ),
+    b=(
+        "request to {dep} failed: 503 Service Unavailable",
+        "5xx from {dep}: giving up after {k} attempts",
+        "{dep} unavailable, returning 500 to client",
+        "{dep} did not answer within {ms}ms, failing the request",
+    ),
 )
-VICTIM_WARNINGS = (
-    "retrying {dep} (attempt {k}/5) after timeout",
-    "slow response from {dep}: {ms}ms",
-    "circuit breaker HALF_OPEN for {dep}, probing",
-    "request to {dep} queued behind {k} others",
+VICTIM_WARNINGS = Wording(
+    a=(
+        "retrying {dep} (attempt {k}/5) after timeout",
+        "circuit breaker HALF_OPEN for {dep}, probing",
+        "latency to {dep} rising: last call {ms}ms",
+    ),
+    b=(
+        "slow response from {dep}: {ms}ms",
+        "request to {dep} queued behind {k} others",
+        "backing off {dep}: {k} failed calls in a row",
+    ),
 )
-UNNAMED_VICTIM_ERRORS = (
-    "request failed with status 502 after {ms}ms",
-    "returning 500 to client: dependency call failed",
-    "handler aborted, dependency call did not complete in {ms}ms",
-    "{k} requests failed in last 10s, shedding load",
-    "503 returned to caller after {k} attempts",
+UNNAMED_VICTIM_ERRORS = Wording(
+    a=(
+        "request failed with status 502 after {ms}ms",
+        "handler aborted, dependency call did not complete in {ms}ms",
+        "503 returned to caller after {k} attempts",
+    ),
+    b=(
+        "returning 500 to client: dependency call failed",
+        "{k} requests failed in last 10s, shedding load",
+        "outbound call gave up after {ms}ms, responding 504",
+    ),
 )
-UNNAMED_VICTIM_WARNINGS = (
-    "worker pool busy: {k} requests waiting on a dependency",
-    "p99 latency {ms}ms over budget",
-    "retry budget at {k}/5 for outbound calls",
+UNNAMED_VICTIM_WARNINGS = Wording(
+    a=(
+        "worker pool busy: {k} requests waiting on a dependency",
+        "retry budget at {k}/5 for outbound calls",
+    ),
+    b=(
+        "p99 latency {ms}ms over budget",
+        "{k} in-flight requests older than {ms}ms",
+    ),
 )
-COLLATERAL_WARNINGS = (
-    "calls to {other} queued: worker pool saturated",
-    "optional call to {other} skipped while degraded",
-    "serving cached {other} response, worker pool saturated",
+PRESSURE_SYMPTOMS = Wording(
+    a=(
+        "connection pool to {dep} exhausted: {n} of {n} in use, {w} waiting",
+        "memory at {pct}% of limit: {w} responses buffered for calls to {dep}",
+        "retry storm: {w} retries/s to {dep}, backing off",
+    ),
+    b=(
+        "worker threads exhausted ({n}/{n} busy) waiting on {dep}",
+        "request queue at limit, {w} waiting on {dep}; shedding load",
+        "heap {pct}% used, {w} pending calls to {dep} held in memory",
+    ),
+)
+PRESSURE_METRICS = (("pool_utilization", "%", 35, 70, 100, 100), ("memory_used", "%", 40, 60, 88, 96))
+COLLATERAL_WARNINGS = Wording(
+    a=(
+        "calls to {other} queued: worker pool saturated",
+        "serving cached {other} response, worker pool saturated",
+    ),
+    b=(
+        "optional call to {other} skipped while degraded",
+        "{other} lookups deferred, request workers all busy",
+    ),
 )
 
 
@@ -51,8 +105,8 @@ class FaultFamily:
     fault: ClassVar[str]
     requires: ClassVar[frozenset[str]] = frozenset()
     root_kinds: ClassVar[tuple[str, ...]]
-    diagnostics: ClassVar[tuple[str, ...]]
-    victim_symptoms: ClassVar[tuple[str, ...]]
+    diagnostics: ClassVar[Wording]
+    victim_symptoms: ClassVar[Wording]
     metric_name: ClassVar[str]
     metric_unit: ClassVar[str]
     steady_range: ClassVar[tuple[int, int]]
@@ -81,8 +135,8 @@ class FaultFamily:
         """The keys of ``details`` one direct victim sees differently."""
         return {}
 
-    def trigger_events(self, rng: random.Random) -> list[tuple[int, str]]:
-        """The root's own events as (seconds after the fault starts, phrasing)."""
+    def trigger_events(self, pool: str, rng: random.Random) -> list[tuple[int, str]]:
+        """The root's own events as (seconds after the fault starts, phrasing in ``pool``'s wording)."""
         return []
 
     def faulted_metric(self, rng: random.Random) -> tuple[str, str]:
@@ -98,18 +152,31 @@ class FaultFamily:
 class ConnPoolExhaustion(FaultFamily):
     fault = "conn_pool_exhaustion"
     root_kinds = (API, SERVICE, PROXY)
-    diagnostics = (
-        "timeout acquiring connection from pool (active={n}/{n}, waiters={w})",
-        "connection pool exhausted: {n} of {n} in use, {w} requests queued for {dep}",
-        "pool checkout timed out after {ms}ms, no idle connection to {dep} (size={n})",
-        "could not obtain connection within {ms}ms: all {n} pooled connections busy",
-        "pool saturated ({n}/{n} active), rejecting new checkout for {dep}",
+    diagnostics = Wording(
+        a=(
+            "timeout acquiring connection from pool (active={n}/{n}, waiters={w})",
+            "pool checkout timed out after {ms}ms, no idle connection to {dep} (size={n})",
+            "pool saturated ({n}/{n} active), rejecting new checkout for {dep}",
+            "no free connection for {dep}: {n}/{n} checked out, oldest waiter {ms}ms",
+        ),
+        b=(
+            "connection pool exhausted: {n} of {n} in use, {w} requests queued for {dep}",
+            "could not obtain connection within {ms}ms: all {n} pooled connections busy",
+            "connection wait queue for {dep} at {w}, pool size {n} fully leased",
+            "acquire timeout ({ms}ms): 0 idle of {n} connections, {w} callers blocked",
+        ),
     )
-    victim_symptoms = (
-        "503 from {root}: no connection available",
-        "{root} rejected request: connection wait queue over limit",
-        "timed out waiting on {root} ({ms}ms), pool busy upstream",
-        "query via {root} failed: could not get a connection",
+    victim_symptoms = Wording(
+        a=(
+            "503 from {root}: no connection available",
+            "timed out waiting on {root} ({ms}ms), pool busy upstream",
+            "{root} answered 503 after {ms}ms: connection wait timeout",
+        ),
+        b=(
+            "{root} rejected request: connection wait queue over limit",
+            "query via {root} failed: could not get a connection",
+            "request to {root} failed: connection limit reached",
+        ),
     )
     metric_name = "pool_utilization"
     metric_unit = "%"
@@ -139,18 +206,35 @@ class ConnPoolExhaustion(FaultFamily):
 class BadDeploy(FaultFamily):
     fault = "bad_deploy"
     root_kinds = (API, SERVICE)
-    diagnostics = (
-        "unhandled {exc} in {handler} (build {new})",
-        "panic: {exc} at {handler}, first seen in release {new}",
-        "{exc}: request handler {handler} failed after rollout of {new}",
-        "new exception class {exc} since {new}: {handler} aborted",
-        "handler {handler} raised {exc}; no occurrences before {new}",
+    diagnostics = Wording(
+        a=(
+            "unhandled {exc} in {handler} (build {new})",
+            "{exc}: request handler {handler} failed after rollout of {new}",
+            "handler {handler} raised {exc}; no occurrences before {new}",
+            "regression in {new}: {handler} throws {exc} on every call",
+        ),
+        b=(
+            "panic: {exc} at {handler}, first seen in release {new}",
+            "new exception class {exc} since {new}: {handler} aborted",
+            "{handler} failing with {exc}, error absent in {old}",
+            "error rate jumped after upgrade to {new}: {exc} in {handler}",
+        ),
     )
-    victim_symptoms = (
-        "500 Internal Server Error from {root}",
-        "{root} returned 500: unhandled exception",
-        "unexpected 5xx from {root} since its last rollout",
-        "bad response from {root}: status 500, body truncated",
+    victim_symptoms = Wording(
+        a=(
+            "500 Internal Server Error from {root}",
+            "unexpected 5xx from {root} since its last rollout",
+            "{root} responded 500 to every request since its release",
+        ),
+        b=(
+            "{root} returned 500: unhandled exception",
+            "bad response from {root}: status 500, body truncated",
+            "internal error from {root} (500), response not parseable",
+        ),
+    )
+    rollouts = Wording(
+        a=("deploy {root} {old} -> {new} rolled out, {pods}/{pods} pods updated",),
+        b=("release {new} of {root} live on {pods}/{pods} pods, replacing {old}",),
     )
     metric_name = "handler_errors"
     metric_unit = "/min"
@@ -184,8 +268,8 @@ class BadDeploy(FaultFamily):
             ),
         }
 
-    def trigger_events(self, rng: random.Random) -> list[tuple[int, str]]:
-        return [(0, "deploy {root} {old} -> {new} rolled out, {pods}/{pods} pods updated")]
+    def trigger_events(self, pool: str, rng: random.Random) -> list[tuple[int, str]]:
+        return [(0, rng.choice(self.rollouts.of(pool)))]
 
     def faulted_metric(self, rng: random.Random) -> tuple[str, str]:
         return str(rng.randint(0, 3)), str(rng.randint(120, 900))
@@ -195,18 +279,31 @@ class DnsFailure(FaultFamily):
     fault = "dns_failure"
     requires = frozenset({RESOLVER})
     root_kinds = (RESOLVER,)
-    diagnostics = (
-        "SERVFAIL resolving {host}. A: upstream {upstream}:53 unreachable",
-        "upstream timeout: read udp {upstream}:53: i/o timeout ({host}.)",
-        "forward plugin: no healthy upstreams, returning SERVFAIL for {host}.",
-        "{n} queries failed in last 10s: rcode=SERVFAIL upstream={upstream}",
-        "resolver upstream {upstream} did not answer within 2s, query {host}. dropped",
+    diagnostics = Wording(
+        a=(
+            "SERVFAIL resolving {host}. A: upstream {upstream}:53 unreachable",
+            "forward plugin: no healthy upstreams, returning SERVFAIL for {host}.",
+            "resolver upstream {upstream} did not answer within 2s, query {host}. dropped",
+            "{n} lookups answered SERVFAIL: forwarder {upstream} timing out",
+        ),
+        b=(
+            "upstream timeout: read udp {upstream}:53: i/o timeout ({host}.)",
+            "{n} queries failed in last 10s: rcode=SERVFAIL upstream={upstream}",
+            "cannot reach forwarder {upstream}:53, cached answer for {host}. expired",
+            "resolution of {host}. failed: all upstreams ({upstream}) marked down",
+        ),
     )
-    victim_symptoms = (
-        "lookup {host}: no such host",
-        "Temporary failure in name resolution: {host}",
-        "dial tcp: lookup {host} on {listen}:53: server misbehaving",
-        "getaddrinfo EAI_AGAIN {host}",
+    victim_symptoms = Wording(
+        a=(
+            "lookup {host}: no such host",
+            "dial tcp: lookup {host} on {listen}:53: server misbehaving",
+            "DNS resolution failed for {host}: SERVFAIL",
+        ),
+        b=(
+            "Temporary failure in name resolution: {host}",
+            "getaddrinfo EAI_AGAIN {host}",
+            "could not resolve {host}: resolver returned SERVFAIL",
+        ),
     )
     metric_name = "dns_servfail"
     metric_unit = "/s"
@@ -234,18 +331,35 @@ class DnsFailure(FaultFamily):
 class CertExpiry(FaultFamily):
     fault = "cert_expiry"
     root_kinds = (API, SERVICE, PROXY)
-    diagnostics = (
-        "http: TLS handshake error from {peer}:{port}: remote error: tls: expired certificate",
-        "TLS handshake failed: client rejected server certificate (serial {serial})",
-        "serving certificate {root}_tls is past notAfter, handshakes failing",
-        "ssl: alert certificate_expired received from peer {peer}",
-        "tls: {n} handshake failures in 30s, peer alert=certificate_expired",
+    diagnostics = Wording(
+        a=(
+            "http: TLS handshake error from {peer}:{port}: remote error: tls: expired certificate",
+            "serving certificate {root}_tls is past notAfter, handshakes failing",
+            "tls: {n} handshake failures in 30s, peer alert=certificate_expired",
+            "certificate serial {serial} expired, {n} clients dropped during handshake",
+        ),
+        b=(
+            "TLS handshake failed: client rejected server certificate (serial {serial})",
+            "ssl: alert certificate_expired received from peer {peer}",
+            "handshake aborted by {peer}: server certificate no longer valid (serial {serial})",
+            "{n} TLS sessions refused: leaf certificate {root}_tls expired",
+        ),
     )
-    victim_symptoms = (
-        "x509: certificate has expired or is not yet valid: {root}",
-        "SSL: CERTIFICATE_VERIFY_FAILED calling {root}",
-        "tls: failed to verify certificate for {root}.internal",
-        "remote certificate rejected: expired ({root})",
+    victim_symptoms = Wording(
+        a=(
+            "x509: certificate has expired or is not yet valid: {root}",
+            "tls: failed to verify certificate for {root}.internal",
+            "handshake with {root} failed: certificate expired",
+        ),
+        b=(
+            "SSL: CERTIFICATE_VERIFY_FAILED calling {root}",
+            "remote certificate rejected: expired ({root})",
+            "TLS error from {root}: certificate validity period ended",
+        ),
+    )
+    expiries = Wording(
+        a=("cert_manager: certificate {root}_tls reached notAfter, no renewal issued",),
+        b=("cert_manager: {root}_tls expired, renewal order not completed",),
     )
     metric_name = "tls_handshake_failures"
     metric_unit = "/min"
@@ -259,8 +373,8 @@ class CertExpiry(FaultFamily):
             "n": rng.randint(30, 400),
         }
 
-    def trigger_events(self, rng: random.Random) -> list[tuple[int, str]]:
-        return [(0, "cert_manager: certificate {root}_tls reached notAfter, no renewal issued")]
+    def trigger_events(self, pool: str, rng: random.Random) -> list[tuple[int, str]]:
+        return [(0, rng.choice(self.expiries.of(pool)))]
 
     def faulted_metric(self, rng: random.Random) -> tuple[str, str]:
         return str(rng.randint(0, 2)), str(rng.randint(90, 600))
@@ -269,18 +383,31 @@ class CertExpiry(FaultFamily):
 class DiskFull(FaultFamily):
     fault = "disk_full"
     root_kinds = (STORE, SERVICE)
-    diagnostics = (
-        "write {path} failed: No space left on device",
-        "ENOSPC: no space left on device, write '{path}'",
-        "could not extend file {path}: No space left on device",
-        "volume {vol} at 100%: flush aborted, 0 bytes free",
-        "wal append failed on {vol} (errno 28, device out of space)",
+    diagnostics = Wording(
+        a=(
+            "write {path} failed: No space left on device",
+            "could not extend file {path}: No space left on device",
+            "wal append failed on {vol} (errno 28, device out of space)",
+            "fsync {path} failed: no free space on {vol}",
+        ),
+        b=(
+            "ENOSPC: no space left on device, write '{path}'",
+            "volume {vol} at 100%: flush aborted, 0 bytes free",
+            "cannot create {path}: filesystem {vol} has no free blocks",
+            "checkpoint aborted: {vol} full, write of {path} incomplete",
+        ),
     )
-    victim_symptoms = (
-        "write to {root} failed: 500 storage error",
-        "{root} returned error: could not persist record",
-        "insert via {root} failed, retry {k}/5",
-        "5xx from {root} on write path",
+    victim_symptoms = Wording(
+        a=(
+            "write to {root} failed: 500 storage error",
+            "insert via {root} failed, retry {k}/5",
+            "save through {root} failed with 500",
+        ),
+        b=(
+            "{root} returned error: could not persist record",
+            "5xx from {root} on write path",
+            "write request to {root} errored, record not stored",
+        ),
     )
     metric_name = "disk_used"
     metric_unit = "%"
@@ -298,18 +425,39 @@ class DiskFull(FaultFamily):
 class MemoryLeakOom(FaultFamily):
     fault = "memory_leak_oom"
     root_kinds = (API, SERVICE)
-    diagnostics = (
-        "heap in use {pct}% of limit after a complete GC, {mb}MB not reclaimed",
-        "memory usage {mb}MB approaching container limit {lim}MB",
-        "GC overhead: {pct}% of time in collection, old generation keeps growing",
-        "allocation failure: cannot reserve {kb}KB, rss {mb}MB near cgroup limit",
-        "rss grew {grown}MB in 10m with flat traffic; cache entries never evicted",
+    diagnostics = Wording(
+        a=(
+            "heap in use {pct}% of limit after a complete GC, {mb}MB not reclaimed",
+            "GC overhead: {pct}% of time in collection, old generation keeps growing",
+            "rss grew {grown}MB in 10m with flat traffic; cache entries never evicted",
+            "heap {mb}MB of {lim}MB and climbing, full GC freed under 1%",
+        ),
+        b=(
+            "memory usage {mb}MB approaching container limit {lim}MB",
+            "allocation failure: cannot reserve {kb}KB, rss {mb}MB near cgroup limit",
+            "resident memory up {grown}MB since start, now {pct}% of the {lim}MB limit",
+            "out of memory soon: {mb}MB live after GC, limit {lim}MB",
+        ),
     )
-    victim_symptoms = (
-        "connection reset by peer talking to {root}",
-        "502 Bad Gateway from {root}",
-        "upstream {root} closed connection mid-response",
-        "EOF reading response from {root}",
+    victim_symptoms = Wording(
+        a=(
+            "connection reset by peer talking to {root}",
+            "upstream {root} closed connection mid-response",
+            "{root} dropped the connection before replying",
+        ),
+        b=(
+            "502 Bad Gateway from {root}",
+            "EOF reading response from {root}",
+            "no response from {root}: socket closed by remote",
+        ),
+    )
+    kills = Wording(
+        a=("{root}: container killed, reason OOMKilled, exit 137, memory limit {lim}Mi",),
+        b=("{root}: pod terminated by the kernel OOM killer (limit {lim}Mi, exit 137)",),
+    )
+    restarts = Wording(
+        a=("{root}: container restarted, restart count {restarts}",),
+        b=("{root}: new container started after the kill, restarts={restarts}",),
     )
     metric_name = "memory_used"
     metric_unit = "%"
@@ -326,11 +474,11 @@ class MemoryLeakOom(FaultFamily):
             "restarts": rng.randint(1, 4),
         }
 
-    def trigger_events(self, rng: random.Random) -> list[tuple[int, str]]:
+    def trigger_events(self, pool: str, rng: random.Random) -> list[tuple[int, str]]:
         killed = rng.randint(30, 90)
         return [
-            (killed, "{root}: container killed, reason OOMKilled, exit 137, memory limit {lim}Mi"),
-            (killed + rng.randint(8, 25), "{root}: container restarted, restart count {restarts}"),
+            (killed, rng.choice(self.kills.of(pool))),
+            (killed + rng.randint(8, 25), rng.choice(self.restarts.of(pool))),
         ]
 
     def faulted_metric(self, rng: random.Random) -> tuple[str, str]:
@@ -340,18 +488,39 @@ class MemoryLeakOom(FaultFamily):
 class ConfigError(FaultFamily):
     fault = "config_error"
     root_kinds = (API, SERVICE, PROXY)
-    diagnostics = (
-        "startup failed: invalid value for field {field}: {bad}",
-        "config validation error: {field}={bad} is not a valid setting",
-        "refusing to start: cannot parse {field} from rev {rev}",
-        "fatal: bad configuration rev {rev}, field {field} out of range",
-        "exiting (code 78): invalid config, {field} rejected",
+    diagnostics = Wording(
+        a=(
+            "startup failed: invalid value for field {field}: {bad}",
+            "refusing to start: cannot parse {field} from rev {rev}",
+            "exiting (code 78): invalid config, {field} rejected",
+            "config rev {rev} rejected at boot: {field} has unusable value {bad}",
+        ),
+        b=(
+            "config validation error: {field}={bad} is not a valid setting",
+            "fatal: bad configuration rev {rev}, field {field} out of range",
+            "cannot load settings rev {rev}: {field} ({bad}) failed validation, process stopping",
+            "boot aborted, unparseable {field} in rev {rev}",
+        ),
     )
-    victim_symptoms = (
-        "connect to {root}: connection refused",
-        "dial tcp {listen}:8080: connect: connection refused ({root})",
-        "no healthy upstream for {root}",
-        "ECONNREFUSED {root}:8080",
+    victim_symptoms = Wording(
+        a=(
+            "connect to {root}: connection refused",
+            "no healthy upstream for {root}",
+            "{root} not accepting connections",
+        ),
+        b=(
+            "dial tcp {listen}:8080: connect: connection refused ({root})",
+            "ECONNREFUSED {root}:8080",
+            "connection to {root} refused, 0 endpoints ready",
+        ),
+    )
+    changes = Wording(
+        a=("config change {root}: {field} set to {bad} (rev {was} -> {rev})",),
+        b=("config rev {rev} applied to {root} (was {was}): {field} = {bad}",),
+    )
+    crash_loops = Wording(
+        a=("{root}: pod in CrashLoopBackOff, restarting failed container",),
+        b=("{root}: back-off restarting container, last exit non-zero",),
     )
     metric_name = "ready_replicas"
     metric_unit = "pods"
@@ -377,10 +546,10 @@ class ConfigError(FaultFamily):
             "listen": _address(rng),
         }
 
-    def trigger_events(self, rng: random.Random) -> list[tuple[int, str]]:
-        events = [(0, "config change {root}: {field} set to {bad} (rev {was} -> {rev})")]
+    def trigger_events(self, pool: str, rng: random.Random) -> list[tuple[int, str]]:
+        events = [(0, rng.choice(self.changes.of(pool)))]
         if rng.random() < 0.5:
-            events.append((rng.randint(40, 120), "{root}: pod in CrashLoopBackOff, restarting failed container"))
+            events.append((rng.randint(40, 120), rng.choice(self.crash_loops.of(pool))))
         return events
 
     def faulted_metric(self, rng: random.Random) -> tuple[str, str]:
@@ -395,18 +564,31 @@ class UpstreamRateLimit(FaultFamily):
     fault = "upstream_rate_limit"
     requires = frozenset({EXTERNAL})
     root_kinds = (EXTERNAL,)
-    diagnostics = (
-        "429 Too Many Requests, retry-after={s}s (account quota window exhausted)",
-        "request rejected: quota exceeded for key {key}, retry-after: {s}",
-        "HTTP 429 returned to caller: limit of {quota} req/min reached",
-        "throttling: {n} requests over quota in last 60s, retry-after={s}",
-        "quota bucket empty for key {key}; responding 429 until reset in {s}s",
+    diagnostics = Wording(
+        a=(
+            "429 Too Many Requests, retry-after={s}s (account quota window exhausted)",
+            "HTTP 429 returned to caller: limit of {quota} req/min reached",
+            "quota bucket empty for key {key}; responding 429 until reset in {s}s",
+            "rate limit hit for key {key}: {n} calls rejected this window",
+        ),
+        b=(
+            "request rejected: quota exceeded for key {key}, retry-after: {s}",
+            "throttling: {n} requests over quota in last 60s, retry-after={s}",
+            "over limit: {quota} req/min allowance used up, 429 for {s}s more",
+            "key {key} throttled, {n} requests refused since quota ran out",
+        ),
     )
-    victim_symptoms = (
-        "HTTP 429 from {root}, retry in {s}s",
-        "{root} throttled request, backing off (attempt {k})",
-        "retries exhausted calling {root}: last status 429",
-        "429 Too Many Requests from {root}; request deferred",
+    victim_symptoms = Wording(
+        a=(
+            "HTTP 429 from {root}, retry in {s}s",
+            "retries exhausted calling {root}: last status 429",
+            "{root} says rate limited, waiting {s}s",
+        ),
+        b=(
+            "{root} throttled request, backing off (attempt {k})",
+            "429 Too Many Requests from {root}; request deferred",
+            "quota error from {root} (429), call dropped",
+        ),
     )
     metric_name = "quota_used"
     metric_unit = "%"
@@ -427,18 +609,24 @@ class UpstreamRateLimit(FaultFamily):
 class ClockSkew(FaultFamily):
     fault = "clock_skew"
     root_kinds = (API, SERVICE)
-    diagnostics = (
-        "system clock offset {off}s from NTP peer {ntp}, step refused",
-        "chronyd: clock drift {off}s exceeds tolerance, source {ntp} unreachable",
-        "issued token iat is {off}s ahead of peer time: token used before issued (iat in the future)",
-        "peer rejected our token: iat in the future by {off}s",
-        "time jumped: local clock {off}s ahead of cluster time, lease renewals rejected",
+    diagnostics = Wording(
+        a=(),
+        b=(
+            "system clock offset {off}s from NTP peer {ntp}, step refused",
+            "chronyd: clock drift {off}s exceeds tolerance, source {ntp} unreachable",
+            "issued token iat is {off}s ahead of peer time: token used before issued (iat in the future)",
+            "peer rejected our token: iat in the future by {off}s",
+            "time jumped: local clock {off}s ahead of cluster time, lease renewals rejected",
+        ),
     )
-    victim_symptoms = (
-        "401 Unauthorized from {root}: token not yet valid",
-        "auth failed calling {root}: 401 (iat check)",
-        "{root} token rejected: issued in the future",
-        "401 from {root}, refreshing credentials (attempt {k})",
+    victim_symptoms = Wording(
+        a=(),
+        b=(
+            "401 Unauthorized from {root}: token not yet valid",
+            "auth failed calling {root}: 401 (iat check)",
+            "{root} token rejected: issued in the future",
+            "401 from {root}, refreshing credentials (attempt {k})",
+        ),
     )
     metric_name = "ntp_offset"
     metric_unit = "s"
@@ -455,18 +643,24 @@ class QueueConsumerStall(FaultFamily):
     fault = "queue_consumer_stall"
     requires = frozenset({QUEUE})
     root_kinds = (SERVICE,)
-    diagnostics = (
-        "consumer group {group} stuck: no offsets committed for {s}s on {topic}",
-        "rebalance in progress for group {group} (generation {gen}), partitions revoked again",
-        "poll timeout exceeded ({ms}ms): member left group {group}, processing stalled",
-        "handler blocked on partition {topic}-{part} for {s}s, 0 records acked",
-        "consumer heartbeat expired; rejoining group {group}, lag on {topic} growing",
+    diagnostics = Wording(
+        a=(),
+        b=(
+            "consumer group {group} stuck: no offsets committed for {s}s on {topic}",
+            "rebalance in progress for group {group} (generation {gen}), partitions revoked again",
+            "poll timeout exceeded ({ms}ms): member left group {group}, processing stalled",
+            "handler blocked on partition {topic}-{part} for {s}s, 0 records acked",
+            "consumer heartbeat expired; rejoining group {group}, lag on {topic} growing",
+        ),
     )
-    victim_symptoms = (
-        "enqueue to {topic} timed out after {ms}ms",
-        "backpressure from {queue}: buffer for {topic} at limit, blocking producers",
-        "publish to {queue} rejected: {topic} over quota",
-        "send buffer exhausted for {topic}, parking message for retry",
+    victim_symptoms = Wording(
+        a=(),
+        b=(
+            "enqueue to {topic} timed out after {ms}ms",
+            "backpressure from {queue}: buffer for {topic} at limit, blocking producers",
+            "publish to {queue} rejected: {topic} over quota",
+            "send buffer exhausted for {topic}, parking message for retry",
+        ),
     )
     metric_name = "consumer_lag"
     metric_unit = "msgs"

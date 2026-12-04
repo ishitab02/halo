@@ -4,7 +4,7 @@ fault families and service-name pool of every split."""
 import re
 from dataclasses import dataclass
 
-GENERATOR_VERSION = "1.1.0"
+GENERATOR_VERSION = "1.3.0"
 
 TRAIN_FAULTS = (
     "conn_pool_exhaustion",
@@ -29,9 +29,11 @@ SYSTEM_PROMPT = (
     "Every line has an ID such as L017.\n"
     "Find the single root cause and reply in exactly this format, with nothing before or after it:\n"
     "ROOT_CAUSE: \\boxed{<service>|<fault>}\n"
-    f"EVIDENCE: <one to {MAX_EVIDENCE_IDS} line IDs that show the root cause, comma-separated>\n"
+    f"EVIDENCE: <one to {MAX_EVIDENCE_IDS} line IDs of that service's own events, metrics or logs that show the fault, "
+    "comma-separated>\n"
     "WHY: <one or two sentences that use only facts from the cited lines>\n"
-    "<service> is a service name exactly as written in the bundle. <fault> is one of: "
+    "<service> is the service where the fault itself sits, not one that fails because of it, written exactly as in "
+    "the bundle. <fault> is one of: "
     f"{', '.join(FAULTS)}.\n"
     "Do not claim that you took any action."
 )
