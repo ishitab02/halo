@@ -75,9 +75,8 @@ class ChatCompletionsBackend:
         request = urllib.request.Request(self.url, data=json.dumps(body).encode(), headers=self.headers)
         with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
             content = json.load(response)["choices"][0]["message"]["content"]
-        if content is None:
-            raise ValueError(f"ChatCompletionsBackend: {self.url} returned a message with no content")
-        return content
+        # A reasoning model that spends its whole budget thinking returns no content: an empty reply, scored as one.
+        return content or ""
 
 
 def build_transformers_backend(model_name: str, batch_size: int) -> Backend:

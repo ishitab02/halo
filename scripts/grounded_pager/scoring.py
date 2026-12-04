@@ -147,22 +147,17 @@ def evidence_valid(item: dict, parsed: ParsedCompletion) -> bool:
     return bool(parsed.cited) and set(parsed.cited) <= bundle_line_ids(item)
 
 
-def _usable_evidence(item: dict, parsed: ParsedCompletion) -> bool:
-    return _cited_count_ok(parsed) and evidence_valid(item, parsed)
-
-
 def evidence_precision(item: dict, parsed: ParsedCompletion) -> float:
-    if not _usable_evidence(item, parsed):
+    """Share of the distinct cited IDs that are gold; 0.0 when a cited ID is not in the bundle or none is cited."""
+    if not evidence_valid(item, parsed):
         return 0.0
-    return len(set(parsed.cited) & set(item["gold_evidence"])) / len(parsed.cited)
+    cited = set(parsed.cited)
+    return len(cited & set(item["gold_evidence"])) / len(cited)
 
 
 def grounded_correct(item: dict, parsed: ParsedCompletion) -> bool:
-    return (
-        exact_acc(item, parsed)
-        and _usable_evidence(item, parsed)
-        and bool(set(parsed.cited) & set(item["gold_evidence"]))
-    )
+    """The exact answer with every cited line a gold line. The cap on cited IDs is part of ``format_ok`` only."""
+    return exact_acc(item, parsed) and evidence_valid(item, parsed) and set(parsed.cited) <= set(item["gold_evidence"])
 
 
 def ungrounded_correct(item: dict, parsed: ParsedCompletion) -> bool:

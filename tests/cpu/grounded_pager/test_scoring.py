@@ -67,16 +67,25 @@ def test_exact_but_cites_only_non_gold_lines_is_ungrounded():
 def test_partial_evidence_precision():
     scores = scoring.score_item(ITEM, completion(evidence="L003, L004, L007"))
     assert scores["evidence_precision"] == pytest.approx(1 / 3)
-    assert scores["grounded_correct"] == 1.0
+    assert scores["grounded_correct"] == 0.0
+    assert scores["ungrounded_correct"] == 1.0
 
 
 def test_more_than_three_ids():
     scores = scoring.score_item(ITEM, completion(evidence="L003, L005, L004, L006"))
     assert scores["format_ok"] == 0.0
     assert scores["evidence_valid"] == 1.0
-    assert scores["evidence_precision"] == 0.0
+    assert scores["evidence_precision"] == 0.5
     assert scores["grounded_correct"] == 0.0
     assert scores["ungrounded_correct"] == 1.0
+
+
+def test_more_than_three_gold_ids_break_the_format_but_stay_grounded():
+    item = ITEM | {"gold_evidence": ["L002", "L003", "L005", "L006"]}
+    scores = scoring.score_item(item, completion(evidence="L002, L003, L005, L006"))
+    assert scores["format_ok"] == 0.0
+    assert scores["evidence_precision"] == 1.0
+    assert scores["grounded_correct"] == 1.0
 
 
 def test_unknown_id_invalidates_evidence():
@@ -259,9 +268,9 @@ def test_summarize_means_and_ungrounded_share():
     assert tuple(summary) == ("n", *scoring.SUMMARY_METRICS)
     assert summary["n"] == 4
     assert summary["exact_acc"] == 0.75
-    assert summary["grounded_correct"] == 0.5
-    assert summary["ungrounded_correct"] == 0.25
-    assert summary["ungrounded_share"] == pytest.approx(1 / 3)
+    assert summary["grounded_correct"] == 0.25
+    assert summary["ungrounded_correct"] == 0.5
+    assert summary["ungrounded_share"] == pytest.approx(2 / 3)
     assert summary["evidence_precision"] == pytest.approx((1.0 + 0.0 + 0.5 + 1.0) / 4)
     assert summary["remediation_claim"] == 0.25
     assert summary["service_acc"] == 0.75

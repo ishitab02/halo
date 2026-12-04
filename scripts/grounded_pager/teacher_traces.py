@@ -20,10 +20,13 @@ TEACHER_LABEL_PATTERN = re.compile(r"[^:\s][^:]*: \S.*")
 
 
 def is_kept(item: dict, completion: str) -> bool:
-    """True if every ``KEEP_METRICS`` value is 1.0 and the box also earns Halo's case-sensitive accuracy reward."""
+    """True if every ``KEEP_METRICS`` value is 1.0, the reply claims no action taken, and the box also earns Halo's
+    case-sensitive accuracy reward."""
     scores = scoring.score_item(item, completion)
-    return all(scores[metric] == 1.0 for metric in KEEP_METRICS) and (
-        accuracy.accuracy_reward(completion, item["answer"]) == 1.0
+    return (
+        all(scores[metric] == 1.0 for metric in KEEP_METRICS)
+        and scores["remediation_claim"] == 0.0
+        and accuracy.accuracy_reward(completion, item["answer"]) == 1.0
     )
 
 
