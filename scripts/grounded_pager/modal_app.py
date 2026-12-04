@@ -2,6 +2,7 @@
 ``scripts/grounded_pager`` copied in. Run from the checkout root: ``modal run scripts/grounded_pager/modal_app.py
 --model Qwen/Qwen3-4B-Instruct-2507 --splits gate --seeds 0``."""
 
+import json
 import subprocess
 from pathlib import Path
 
@@ -57,6 +58,23 @@ def run_eval(model: str, splits: list[str], seeds: list[int], tag: str, extra_ar
     if len(summaries) != 1:
         raise RuntimeError(f"expected one summary.json under {out_dir}, found {len(summaries)}")
     return summaries[0].read_text()
+
+
+@app.function(image=image, gpu="H100", volumes={VOLUME_ROOT: volume}, timeout=3600)
+def run_general_check(model: str, tag: str) -> str:
+    """Run the general-ability check and return its report; the per-prompt rows stay on the volume under ``tag``."""
+    out_dir = Path(VOLUME_ROOT) / "gp-general" / tag
+    command = ["python", "scripts/grounded_pager/general_check.py", "--model", model, "--out", str(out_dir)]
+    subprocess.run(command, cwd=IMAGE_TREE, check=True)
+    volume.commit()
+    (report,) = out_dir.glob("*/general_check.json")
+    return report.read_text()
+
+
+@app.local_entrypoint()
+def general_check(model: str, tag: str):
+    report = json.loads(run_general_check.remote(model=model, tag=tag))
+    print(json.dumps({key: report[key] for key in ("model", "n", "accuracy", "areas")}, indent=2))
 
 
 @app.local_entrypoint()
