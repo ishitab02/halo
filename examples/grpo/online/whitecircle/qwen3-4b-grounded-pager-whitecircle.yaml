@@ -23,8 +23,8 @@ rewards:
   - source: whitecircle                 # share of the listed policies the completion does not trip
     name: grounding
     weight: 0.5
-    environment_id: your_environment_id
-    # policies: [policy_a, policy_b]    # ids printed by `halo run create-whitecircle-policies`
+    environment_id: 80f8b37b-3309-454a-b5a1-74ba495c5cd0
+    policies: [45cf8701-e8fe-429c-bfa3-207020af00f8, 4bcab949-769e-4fdc-9654-6269a176de10, e3717560-e301-4e90-86ab-5df396dee08c]
     region: us
     view: final
 
