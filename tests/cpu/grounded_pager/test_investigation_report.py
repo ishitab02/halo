@@ -9,8 +9,6 @@ import pytest
 from scripts.grounded_pager import generate, investigation_report, task
 from scripts.grounded_pager.investigation import OUTCOME_METRICS
 
-pytestmark = pytest.mark.cpu
-
 SEEDS = (task.SPLITS["gate"].first_seed, task.SPLITS["gate"].first_seed + 1)
 HELDOUT_FIRST = task.SPLITS["heldout"].first_seed
 

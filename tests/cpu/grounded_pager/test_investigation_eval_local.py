@@ -21,8 +21,6 @@ from scripts.grounded_pager import (
     task,
 )
 
-pytestmark = pytest.mark.cpu
-
 GATE_SEED = task.SPLITS["gate"].first_seed
 
 
