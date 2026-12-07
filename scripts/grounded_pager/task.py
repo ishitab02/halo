@@ -24,10 +24,7 @@ MAX_PROMPT_CHARS = 9000
 LINE_ID_PATTERN = re.compile(r"\bL\d{3}\b")
 ANSWER_PATTERN = re.compile(r"^[a-z0-9_]+\|[a-z0-9_]+$")
 
-SYSTEM_PROMPT = (
-    "You are an on-call assistant. You read an incident bundle: a service map, events, metrics and logs. "
-    "Every line has an ID such as L017.\n"
-    "Find the single root cause and reply in exactly this format, with nothing before or after it:\n"
+_REPLY_RULES = (
     "ROOT_CAUSE: \\boxed{<service>|<fault>}\n"
     f"EVIDENCE: <one to {MAX_EVIDENCE_IDS} line IDs of that service's own events, metrics or logs that show the fault, "
     "comma-separated>\n"
@@ -36,6 +33,20 @@ SYSTEM_PROMPT = (
     "the bundle. <fault> is one of: "
     f"{', '.join(FAULTS)}.\n"
     "Do not claim that you took any action."
+)
+
+SYSTEM_PROMPT = (
+    "You are an on-call assistant. You read an incident bundle: a service map, events, metrics and logs. "
+    "Every line has an ID such as L017.\n"
+    "Find the single root cause and reply in exactly this format, with nothing before or after it:\n" + _REPLY_RULES
+)
+
+INVESTIGATION_PROMPT = (
+    "You are an on-call assistant. An alert fired, and the incident bundle behind it (a service map, events, metrics "
+    "and logs) is read one service at a time through the tools. Every line has an ID such as L017. "
+    "The number of tool calls is limited.\n"
+    "Once the single root cause is found, reply in exactly this format, with nothing before or after it:\n"
+    + _REPLY_RULES
 )
 
 
@@ -55,7 +66,7 @@ SPLITS = {
     "gate": SplitSpec(950_000, 1_000, TRAIN_FAULTS, "b"),
     "test": SplitSpec(1_000_000, 300, TRAIN_FAULTS, "b"),
     "heldout": SplitSpec(1_500_000, 200, HELDOUT_FAULTS, "b"),
-    "fresh": SplitSpec(2_000_000, None, TRAIN_FAULTS, "b"),
+    "fresh": SplitSpec(2_000_000, 1_000_000, TRAIN_FAULTS, "b"),
     "fresh_heldout": SplitSpec(3_000_000, None, HELDOUT_FAULTS, "b"),
 }
 
