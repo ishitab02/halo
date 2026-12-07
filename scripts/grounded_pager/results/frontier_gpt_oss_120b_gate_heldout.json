@@ -1,0 +1,258 @@
+{
+  "model": "openai/gpt-oss-120b",
+  "seeds": [
+    0
+  ],
+  "call_budget": 8,
+  "max_turns": 12,
+  "batch_size": 16,
+  "omit_heldout_fault_names": false,
+  "sampling": {
+    "temperature": 0.7,
+    "top_p": 0.8,
+    "top_k": 20,
+    "max_new_tokens": 1024
+  },
+  "generator_version": "1.4.0",
+  "git_commit": "0ae2d1b0ecefdc9d69ec56d7d722ec161551b32f",
+  "item_sources": {
+    "gate": {
+      "source": "generator",
+      "generator_split": "gate",
+      "first_seed": 950000,
+      "n": 100
+    },
+    "heldout": {
+      "source": "generator",
+      "generator_split": "heldout",
+      "first_seed": 1500000,
+      "n": 50
+    }
+  },
+  "wall_clock_seconds": 117.119,
+  "throughput_episodes_per_second": 1.281,
+  "runtime_estimate": {
+    "total_episodes": 150,
+    "batch_size": 16,
+    "assumed_model": "Qwen/Qwen3-4B-Instruct-2507 (bf16, sdpa)",
+    "cold_load_seconds": 90.0,
+    "h100_seconds": 240.0,
+    "h100_minutes": 4.0,
+    "h100_within_30m_budget": true,
+    "h200_seconds": 195.0,
+    "h200_minutes": 3.25,
+    "h200_within_30m_budget": true
+  },
+  "splits": {
+    "gate": {
+      "n_items": 100,
+      "mean": {
+        "completed": 1.0,
+        "truncated": 0.0,
+        "used_tools": 1.0,
+        "tool_calls": 5.52,
+        "queried_root": 0.31,
+        "empty_turns_rate": 0.05,
+        "length_capped_rate": 0.04,
+        "valid_tool_call_rate": 0.9964,
+        "tool_calls_per_correct_answer": 5.3214,
+        "tool_calls_per_grounded_correct": 5.3333,
+        "ungrounded_share": 0.25,
+        "exact_acc": 0.28,
+        "grounded_correct": 0.21,
+        "format_ok": 0.99,
+        "evidence_precision": 0.2517,
+        "cited_unseen": 0.0
+      },
+      "std": {
+        "completed": null,
+        "truncated": null,
+        "used_tools": null,
+        "tool_calls": null,
+        "queried_root": null,
+        "empty_turns_rate": null,
+        "length_capped_rate": null,
+        "valid_tool_call_rate": null,
+        "tool_calls_per_correct_answer": null,
+        "tool_calls_per_grounded_correct": null,
+        "ungrounded_share": null,
+        "exact_acc": null,
+        "grounded_correct": null,
+        "format_ok": null,
+        "evidence_precision": null,
+        "cited_unseen": null
+      },
+      "per_seed": {
+        "0": {
+          "n": 100,
+          "lost": [],
+          "completed": 1.0,
+          "truncated": 0.0,
+          "used_tools": 1.0,
+          "tool_calls": 5.52,
+          "queried_root": 0.31,
+          "empty_turns_rate": 0.05,
+          "length_capped_rate": 0.04,
+          "exact_acc": 0.28,
+          "grounded_correct": 0.21,
+          "format_ok": 0.99,
+          "evidence_precision": 0.2517,
+          "cited_unseen": 0.0,
+          "total_tool_call_attempts": 555,
+          "total_valid_tool_calls": 553,
+          "valid_tool_call_rate": 0.9964,
+          "tool_calls_per_correct_answer": 5.3214,
+          "tool_calls_per_grounded_correct": 5.3333,
+          "ungrounded_share": 0.25,
+          "by_fault_family": {
+            "bad_deploy": {
+              "n": 11,
+              "exact_acc": 0.0909,
+              "grounded_correct": 0.0909,
+              "tool_calls": 4.8182,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": 3.0
+            },
+            "cert_expiry": {
+              "n": 11,
+              "exact_acc": 0.2727,
+              "grounded_correct": 0.1818,
+              "tool_calls": 5.0,
+              "valid_tool_call_rate": 0.9825,
+              "tool_calls_per_correct_answer": 5.6667
+            },
+            "config_error": {
+              "n": 7,
+              "exact_acc": 0.4286,
+              "grounded_correct": 0.2857,
+              "tool_calls": 5.8571,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": 4.3333
+            },
+            "conn_pool_exhaustion": {
+              "n": 15,
+              "exact_acc": 0.3333,
+              "grounded_correct": 0.2667,
+              "tool_calls": 5.6,
+              "valid_tool_call_rate": 0.9882,
+              "tool_calls_per_correct_answer": 5.0
+            },
+            "disk_full": {
+              "n": 14,
+              "exact_acc": 0.1429,
+              "grounded_correct": 0.1429,
+              "tool_calls": 5.7857,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": 5.0
+            },
+            "dns_failure": {
+              "n": 12,
+              "exact_acc": 0.4167,
+              "grounded_correct": 0.4167,
+              "tool_calls": 5.6667,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": 6.4
+            },
+            "memory_leak_oom": {
+              "n": 17,
+              "exact_acc": 0.4706,
+              "grounded_correct": 0.2941,
+              "tool_calls": 5.8824,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": 5.375
+            },
+            "upstream_rate_limit": {
+              "n": 13,
+              "exact_acc": 0.0769,
+              "grounded_correct": 0.0,
+              "tool_calls": 5.3846,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": 6.0
+            }
+          }
+        }
+      }
+    },
+    "heldout": {
+      "n_items": 50,
+      "mean": {
+        "completed": 0.98,
+        "truncated": 0.02,
+        "used_tools": 1.0,
+        "tool_calls": 5.48,
+        "queried_root": 0.16,
+        "empty_turns_rate": 0.04,
+        "length_capped_rate": 0.04,
+        "valid_tool_call_rate": 1.0,
+        "tool_calls_per_correct_answer": 5.3333,
+        "tool_calls_per_grounded_correct": 5.0,
+        "ungrounded_share": 0.1667,
+        "exact_acc": 0.12,
+        "grounded_correct": 0.1,
+        "format_ok": 0.98,
+        "evidence_precision": 0.1133,
+        "cited_unseen": 0.0
+      },
+      "std": {
+        "completed": null,
+        "truncated": null,
+        "used_tools": null,
+        "tool_calls": null,
+        "queried_root": null,
+        "empty_turns_rate": null,
+        "length_capped_rate": null,
+        "valid_tool_call_rate": null,
+        "tool_calls_per_correct_answer": null,
+        "tool_calls_per_grounded_correct": null,
+        "ungrounded_share": null,
+        "exact_acc": null,
+        "grounded_correct": null,
+        "format_ok": null,
+        "evidence_precision": null,
+        "cited_unseen": null
+      },
+      "per_seed": {
+        "0": {
+          "n": 50,
+          "lost": [],
+          "completed": 0.98,
+          "truncated": 0.02,
+          "used_tools": 1.0,
+          "tool_calls": 5.48,
+          "queried_root": 0.16,
+          "empty_turns_rate": 0.04,
+          "length_capped_rate": 0.04,
+          "exact_acc": 0.12,
+          "grounded_correct": 0.1,
+          "format_ok": 0.98,
+          "evidence_precision": 0.1133,
+          "cited_unseen": 0.0,
+          "total_tool_call_attempts": 275,
+          "total_valid_tool_calls": 275,
+          "valid_tool_call_rate": 1.0,
+          "tool_calls_per_correct_answer": 5.3333,
+          "tool_calls_per_grounded_correct": 5.0,
+          "ungrounded_share": 0.1667,
+          "by_fault_family": {
+            "clock_skew": {
+              "n": 20,
+              "exact_acc": 0.3,
+              "grounded_correct": 0.25,
+              "tool_calls": 4.95,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": 5.3333
+            },
+            "queue_consumer_stall": {
+              "n": 30,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 5.8333,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            }
+          }
+        }
+      }
+    }
+  }
+}
