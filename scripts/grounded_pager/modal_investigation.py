@@ -33,7 +33,10 @@ if modal.is_local():
         train_image = train_image.add_local_dir(str(REPO_ROOT / folder), remote_path=f"{IMAGE_TREE}/{folder}")
 
 vllm_image = (
-    modal.Image.from_registry(VLLM_IMAGE, add_python="3.12").entrypoint([]).env({"HF_HOME": f"{VOLUME_ROOT}/hf"})
+    modal.Image.from_registry(VLLM_IMAGE, add_python="3.12")
+    .entrypoint([])
+    .run_commands(f"python3 -m pip install --no-cache-dir 'modal=={modal.__version__}'")
+    .env({"HF_HOME": f"{VOLUME_ROOT}/hf", "VLLM_SERVER_DEV_MODE": "0"})
 )
 
 
@@ -118,6 +121,69 @@ def run_eval(split: str, n: int, tag: str, call_budget: int, max_turns: int, bas
     (out_dir / "summary.json").write_text(summary, encoding="utf-8")
     volume.commit()
     return summary
+
+
+@app.function(image=train_image, gpu="H100", volumes={VOLUME_ROOT: volume}, timeout=3 * 3600)
+def run_local_eval(
+    model: str,
+    splits: list[str],
+    seeds: list[int],
+    tag: str,
+    call_budget: int = 8,
+    max_turns: int = 12,
+    extra_args: list[str] | None = None,
+) -> str:
+    """Run the standalone keyless transformers investigation eval (item 12) in Halo's image."""
+    for subdir in ("hf", "tmp", "gp-investigation"):
+        (Path(VOLUME_ROOT) / subdir).mkdir(parents=True, exist_ok=True)
+    out_dir = Path(RUNS_ROOT) / tag
+    command = [
+        "python",
+        "scripts/grounded_pager/investigation_eval_local.py",
+        "--model",
+        model,
+        "--splits",
+        *splits,
+        "--seeds",
+        *(str(seed) for seed in seeds),
+        "--call_budget",
+        str(call_budget),
+        "--max_turns",
+        str(max_turns),
+        "--out",
+        str(out_dir),
+        *(extra_args or []),
+    ]
+    subprocess.run(command, cwd=IMAGE_TREE, check=True)
+    volume.commit()
+    summaries = sorted(out_dir.glob("*/summary.json"))
+    if len(summaries) != 1:
+        raise RuntimeError(f"expected one summary.json under {out_dir}, found {len(summaries)}")
+    return summaries[0].read_text(encoding="utf-8")
+
+
+@app.local_entrypoint()
+def local_eval(
+    model: str = MODEL,
+    splits: str = "gate",
+    seeds: str = "0 1 2",
+    tag: str = "local-base",
+    call_budget: int = 8,
+    max_turns: int = 12,
+    extra: str = "",
+):
+    """Run standalone transformers investigation eval on Modal (1xH100)."""
+    print(
+        run_local_eval.remote(
+            model=model,
+            splits=splits.split(),
+            seeds=[int(seed) for seed in seeds.split()],
+            tag=tag,
+            call_budget=call_budget,
+            max_turns=max_turns,
+            extra_args=extra.split() if extra else [],
+        )
+    )
 
 
 @app.local_entrypoint()

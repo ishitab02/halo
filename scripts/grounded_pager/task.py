@@ -4,7 +4,7 @@ fault families and service-name pool of every split."""
 import re
 from dataclasses import dataclass
 
-GENERATOR_VERSION = "1.3.0"
+GENERATOR_VERSION = "1.4.0"
 
 TRAIN_FAULTS = (
     "conn_pool_exhaustion",

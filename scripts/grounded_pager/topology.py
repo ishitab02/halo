@@ -14,7 +14,7 @@ EXTERNAL = "external"
 RESOLVER = "resolver"
 QUEUE = "queue"
 
-SIZE_RANGE = (6, 15)
+SIZE_RANGE = (22, 26)
 FRONTED_EDGE_SHARE = 0.8
 API_FANOUT_SHARE = 0.5
 RESOLVER_NAMES = ("coredns", "kube_dns", "node_local_dns", "unbound_resolver")
@@ -80,6 +80,12 @@ NAME_POOLS = {
             "fulfil",
             "promo",
             "account",
+            "rewards",
+            "escrow",
+            "webhook",
+            "payouts",
+            "settlement",
+            "clearing",
         ),
         external=(
             "stripe_gateway",
@@ -128,6 +134,12 @@ NAME_POOLS = {
             "returns",
             "coupons",
             "onboarding",
+            "customs",
+            "freight",
+            "permits",
+            "tolls",
+            "charter",
+            "voyage",
         ),
         external=(
             "adyen_gateway",
@@ -174,7 +186,7 @@ class Topology:
 
 
 def sample_topology(rng: random.Random, pool: NamePool, requires: frozenset[str]) -> Topology:
-    """Draw a graph of 6 to 15 services. Every kind in ``requires`` is present, every service except an edge has a
+    """Draw a graph of 22 to 26 services. Every kind in ``requires`` is present, every service except an edge has a
     caller, and every edge has a callee. One edge may front the other, and an API may sit behind another API."""
     size = rng.randint(*SIZE_RANGE)
     if QUEUE in requires:
@@ -185,7 +197,7 @@ def sample_topology(rng: random.Random, pool: NamePool, requires: frozenset[str]
     has_queue = QUEUE in requires or (roomy and rng.random() < 0.3)
     n_edge = 2 if size >= 7 and rng.random() < 0.75 else 1
     inner = size - n_edge - n_external - has_resolver - has_queue
-    n_api = rng.randint(1, min(3, inner // 3))
+    n_api = rng.randint(2, min(4, inner // 3))
     n_store = rng.randint(1, min(4, (inner - n_api) // 2))
     n_service = inner - n_api - n_store
 
@@ -232,6 +244,10 @@ def sample_topology(rng: random.Random, pool: NamePool, requires: frozenset[str]
     for edge_node in edge_nodes[fronted:]:
         if rng.random() < 0.4 or not any(caller == edge_node for caller, _ in edges):
             link(edge_node, rng.choice(apis))
+        if len([callee for caller, callee in edges if caller == edge_node]) < 2:
+            other_apis = [api for api in apis if (edge_node, api) not in edges]
+            if other_apis:
+                link(edge_node, rng.choice(other_apis))
     for index, service in enumerate(services):
         callers = apis + services[:index]
         link(rng.choice(callers), service)

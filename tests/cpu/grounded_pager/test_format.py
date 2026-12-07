@@ -99,7 +99,7 @@ def test_item_schema(split):
         assert task.ANSWER_PATTERN.fullmatch(item["answer"])
         assert re.fullmatch(r"sha256:[0-9a-f]{64}", item["topology_hash"])
         assert item["topology_hash"] == incident.topology.digest()
-        assert 6 <= item["n_services"] == len(incident.topology.services) <= 15
+        assert 22 <= item["n_services"] == len(incident.topology.services) <= 26
         assert item["prompt"] == task.build_prompt(incident.bundle.text)
         assert item["prompt"][0] == {"role": "system", "content": task.SYSTEM_PROMPT}
         assert all(task.LINE_ID_PATTERN.fullmatch(line_id) for line_id in item["gold_evidence"])

@@ -6,8 +6,6 @@ import pytest
 
 from scripts.grounded_pager import generate, investigation, investigation_baselines, scoring, task
 
-pytestmark = pytest.mark.cpu
-
 GATE_START = task.SPLITS["gate"].first_seed
 HELDOUT_START = task.SPLITS["heldout"].first_seed
 

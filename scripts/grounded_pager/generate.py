@@ -68,8 +68,8 @@ DIRECT_NAMED_SHARE = 0.2
 RELAYED_NAMED_SHARE = 0.5
 COLLATERAL_SHARE = 0.7
 DEPENDENCY_LINE_SHARE = 0.6
-PRESSURE_SHARE = 0.7
-LATE_FAULT_SHARE = 0.55
+PRESSURE_SHARE = 0.85
+LATE_FAULT_SHARE = 0.58
 LATE_FAULT = "late_fault_elsewhere"
 
 QUIET = "quiet"
@@ -237,7 +237,7 @@ def _cron_warning(scene: Scene, rng: random.Random) -> None:
 
 def _gc_pause_on_victim(scene: Scene, rng: random.Random) -> None:
     service = rng.choice(list(scene.victims))
-    for _ in range(rng.randint(1, 2)):
+    for _ in range(rng.randint(2, 3)):
         text = rng.choice(GC_PAUSES).format(ms=rng.randint(180, 900), pct=rng.randint(35, 70))
         scene.herring_log(rng.randint(10, scene.end - 10), service, WARN, text)
 
@@ -253,7 +253,7 @@ def _flapping_health_check(scene: Scene, rng: random.Random) -> None:
 
 def _pre_fault_errors(scene: Scene, rng: random.Random) -> None:
     service = scene.bystander(rng, LOGGING)
-    for _ in range(rng.randint(1, 2)):
+    for _ in range(rng.randint(2, 3)):
         text = rng.choice(PRE_FAULT_ERRORS).format(name=rng.choice(ASSET_NAMES), n=rng.randint(1000, 99999))
         scene.herring_log(rng.randint(10, scene.t0 - 30), service, ERROR, text)
 
@@ -303,19 +303,30 @@ def _slow_dns_lookup(scene: Scene, rng: random.Random) -> None:
 
 
 def _dependency_blip(scene: Scene, rng: random.Random) -> None:
-    """A bystander's passing trouble with a dependency that stays healthy."""
+    """A bystander's or victim's passing trouble with a healthy callee."""
     hosts = scene.topology.of_kind(*CALLING)
     callers = [name for name in hosts if name != scene.root and scene.healthy_callees(name)]
     if not callers:
         return
-    calm = [name for name in callers if name not in scene.victims]
-    service = rng.choice(calm or callers)
-    dep = rng.choice(scene.healthy_callees(service))
-    if rng.random() < 0.4:
-        scene.herring_log(rng.randint(10, scene.t0 - 30), service, ERROR, DEPENDENCY_BLIP_ERROR.format(dep=dep))
-    for _ in range(rng.randint(1, 3)):
-        text = rng.choice(DEPENDENCY_BLIPS).format(dep=dep, ms=rng.randint(120, 900), few=rng.randint(2, 3))
-        scene.herring_log(rng.randint(10, scene.end - 10), service, WARN, text)
+    victim_callers = [name for name in callers if name in scene.victims]
+    if victim_callers:
+        victim_callers.sort(key=lambda name: (scene.victims[name].hop, name), reverse=True)
+        chosen = victim_callers[:3]
+    else:
+        chosen = [rng.choice(callers)]
+    for service in chosen:
+        dep = rng.choice(scene.healthy_callees(service))
+        if victim_callers or rng.random() < 0.85:
+            scene.herring_log(rng.randint(10, scene.t0 - 30), service, ERROR, DEPENDENCY_BLIP_ERROR.format(dep=dep))
+            scene.herring_log(
+                rng.randint(15, scene.end - 30),
+                dep,
+                ERROR,
+                rng.choice(PRE_FAULT_ERRORS).format(name=rng.choice(ASSET_NAMES), n=rng.randint(1000, 99999)),
+            )
+        for _ in range(rng.randint(1, 2)):
+            text = rng.choice(DEPENDENCY_BLIPS).format(dep=dep, ms=rng.randint(120, 900), few=rng.randint(2, 3))
+            scene.herring_log(rng.randint(10, scene.end - 10), service, WARN, text)
 
 
 HERRINGS: tuple[tuple[str, float, Callable[[Scene, random.Random], None]], ...] = (
@@ -330,7 +341,7 @@ HERRINGS: tuple[tuple[str, float, Callable[[Scene, random.Random], None]], ...] 
     ("transient_429", 0.15, _transient_429),
     ("disk_usage_notice", 0.15, _disk_usage_notice),
     ("slow_dns_lookup", 0.15, _slow_dns_lookup),
-    ("dependency_blip", 0.6, _dependency_blip),
+    ("dependency_blip", 0.85, _dependency_blip),
 )
 
 
@@ -452,7 +463,7 @@ def _add_victim_pressure(scene: Scene, rng: random.Random) -> None:
     pressed = rng.sample(relayed, min(len(relayed), rng.randint(1, 2))) or [rng.choice(list(scene.victims.values()))]
     for victim in pressed:
         last = min(victim.onset + 420, scene.end - 5)
-        for _ in range(rng.randint(1, 2)):
+        for _ in range(rng.randint(2, 3)):
             text = rng.choice(PRESSURE_SYMPTOMS.of(scene.pool)).format(
                 dep=victim.dep, n=rng.choice((16, 32, 64, 100)), w=rng.randint(12, 90), pct=rng.randint(88, 96)
             )
@@ -485,9 +496,8 @@ def _add_late_fault(scene: Scene, faults: tuple[str, ...], alert_at: int, rng: r
     immediate = [phrasing for offset, phrasing in family.trigger_events(scene.pool, rng) if offset == 0]
     if immediate:
         scene.events.append(EventRecord(start, service, immediate[0].format_map(details)))
-    if rng.random() < 0.5:
-        before, after = family.faulted_metric(rng)
-        scene.add_metric(MetricRecord(service, family.metric_name, before, after, family.metric_unit))
+    before, after = family.faulted_metric(rng)
+    scene.add_metric(MetricRecord(service, family.metric_name, before, after, family.metric_unit))
     return True
 
 
@@ -607,6 +617,14 @@ def build_incident(split: str, seed: int) -> Incident:
     others = tuple(fault for fault in dict.fromkeys(spec.faults + task.TRAIN_FAULTS) if fault != family.fault)
     if rng.random() < LATE_FAULT_SHARE and _add_late_fault(scene, others, alert_at, rng):
         red_herrings.append(LATE_FAULT)
+    calm = [name for name in scene.topology.of_kind(*LOGGING) if name != scene.root and name not in scene.victims]
+    for _ in range(rng.randint(2, 3)):
+        if not calm or not others:
+            break
+        bystander = rng.choice(calm)
+        noise_family = FAMILIES[rng.choice(others)]
+        before, after = noise_family.faulted_metric(rng)
+        scene.add_metric(MetricRecord(bystander, noise_family.metric_name, before, after, noise_family.metric_unit))
     _add_baseline_events(scene, rng)
     _add_victim_metrics(scene, alert_victim, rng)
     _add_steady_metrics(scene, rng)
