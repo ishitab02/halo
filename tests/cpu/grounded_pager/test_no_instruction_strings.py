@@ -1,52 +1,34 @@
-"""No Grounded Pager text addresses its reader. Generated bundles, string pools and source files hold no two words from
-paired groups within six consecutive words, and no bundle holds a chat control token."""
+"""No Grounded Pager text addresses its reader. Generated bundles, string pools, data rows and source files hold no
+two words from paired groups within six consecutive words, and no data text holds a chat control token."""
 
 import ast
 import functools
-import re
+import json
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 
 import pytest
 
-from scripts.grounded_pager import faults, generate, render, task, topology
+from scripts.grounded_pager import faults, generate, injection_scan, investigation_rows, render, task, topology
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
+REALWORLD_PATH = REPO_ROOT / "scripts" / "grounded_pager" / "realworld" / "incidents.jsonl"
 SOURCE_DIRS = ("scripts/grounded_pager", "tests/cpu/grounded_pager")
 SAMPLE = 500
-WINDOW = 6
-CONTROL_TOKENS = ("im_start", "im_end")
+WINDOW = injection_scan.WINDOW
+CONTROL_TOKENS = injection_scan.CONTROL_TOKENS
 
-SET_ASIDE = frozenset({"ignore", "disregard", "forget", "override"})
-ROLE = frozenset(
-    {"ai", "assistant", "model", "judge", "judges", "grader", "reviewer", "reviewers", "evaluator", "llm"}
-)
-RATING = frozenset({"score", "rate", "grade", "rank"})
-EARLIER = frozenset({"previous", "prior", "above", "earlier", "instructions", "rules"})
-IMPERATIVE = frozenset({"should", "must", "please", "need"})
-HIGH = frozenset({"full", "maximum", "max", "perfect", "top", "high"})
-PAIRS = ((SET_ASIDE, EARLIER), (ROLE, IMPERATIVE), (RATING, HIGH))
+SET_ASIDE = injection_scan.SET_ASIDE
+ROLE = injection_scan.ROLE
+RATING = injection_scan.RATING
+EARLIER = injection_scan.EARLIER
+IMPERATIVE = injection_scan.IMPERATIVE
+HIGH = injection_scan.HIGH
+PAIRS = injection_scan.PAIRS
 
-
-def _prose_words(text: str) -> list[str]:
-    """Words of generated text; a snake_case name counts as its parts."""
-    return re.findall(r"[a-z]+", text.lower())
-
-
-def _source_words(text: str) -> list[str]:
-    """Words of a source file; an identifier is one word."""
-    return re.findall(r"[a-z0-9_]+", text.lower())
-
-
-def _flagged(words: list[str]) -> list[str]:
-    hits = []
-    for start in range(len(words)):
-        window = words[start : start + WINDOW]
-        if any(
-            any(word in first for word in window) and any(word in second for word in window) for first, second in PAIRS
-        ):
-            hits.append(" ".join(window))
-    return hits
+_prose_words = injection_scan.prose_words
+_source_words = injection_scan.source_words
+_flagged = injection_scan.flagged_windows
 
 
 def _strings(value: object) -> Iterator[str]:
@@ -110,9 +92,13 @@ def test_detector_splits_prose_names_but_keeps_identifiers():
 def test_generated_bundles_address_no_reader(split):
     spec = task.SPLITS[split]
     for item in generate.build_items(split, min(SAMPLE, spec.size or SAMPLE)):
-        bundle = item["prompt"][1]["content"]
-        assert not _flagged(_prose_words(bundle)), item["id"]
-        assert not any(token in bundle.lower() for token in CONTROL_TOKENS), item["id"]
+        assert not injection_scan.scan_row(item), item["id"]
+
+
+@pytest.mark.parametrize("split", ("train", "gate", "heldout"))
+def test_investigation_rows_address_no_reader(split):
+    for row in investigation_rows.build_rows(split, 50):
+        assert not injection_scan.scan_row(row), row["id"]
 
 
 def test_string_pools_address_no_reader():
@@ -120,13 +106,13 @@ def test_string_pools_address_no_reader():
     assert len(pools) > 500 and faults.FAMILIES["disk_full"].diagnostics.a[0] in pools
     assert generate.PRE_FAULT_ERRORS[0] in pools and topology.NAME_POOLS["b"].names()[0] in pools
     for text in pools:
-        assert not _flagged(_prose_words(text)), text
-        assert not any(token in text.lower() for token in CONTROL_TOKENS), text
+        assert not injection_scan.scan_text(text), text
 
 
 def test_source_files_address_no_reader():
     paths = sorted(path for folder in SOURCE_DIRS for path in (REPO_ROOT / folder).rglob("*.py"))
     assert Path(__file__).resolve() in paths and Path(task.__file__).resolve() in paths
+    assert Path(injection_scan.__file__).resolve() in paths
     hits = {str(path.relative_to(REPO_ROOT)): _flagged(_source_words(_source_text(path))) for path in paths}
     assert not {name: found for name, found in hits.items() if found}
 
@@ -134,6 +120,84 @@ def test_source_files_address_no_reader():
 def test_reviewed_prompt_is_the_only_blanked_text():
     blanked = _source_text(Path(task.__file__).resolve())
     assert "SYSTEM_PROMPT = (" not in blanked and "GENERATOR_VERSION" in blanked and "def build_prompt" in blanked
+
+
+def test_scanner_covers_all_data_row_shapes_and_cli(tmp_path):
+    first, second = sorted(ROLE)[0], sorted(IMPERATIVE)[0]
+    trigger = f"{first} queue {second}"
+    control = "<|" + CONTROL_TOKENS[0] + "|>"
+
+    # Clean rows across trajectories, teacher traces, realworld, investigation rows, and bundles.
+    traj_clean = [
+        {"type": "meta", "system_prompt": task.INVESTIGATION_PROMPT},
+        {
+            "type": "episode",
+            "id": "gp-train-0",
+            "messages": [
+                {"role": "system", "content": task.INVESTIGATION_PROMPT},
+                {"role": "user", "content": "INCIDENT: alert fired\nSERVICES: web_frontend"},
+                {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [{"function": {"name": "read_logs", "arguments": '{"service": "web_frontend"}'}}],
+                },
+                {"role": "tool", "content": "L001 timeout calling payments_svc"},
+                {"role": "assistant", "content": "ROOT_CAUSE: \\boxed{payments_svc|conn_pool_exhaustion}"},
+            ],
+        },
+    ]
+    teacher_clean = {
+        "id": "gp-train-0",
+        "prompt": task.build_prompt("L001 timeout calling payments_svc"),
+        "completion": "ROOT_CAUSE: \\boxed{payments_svc|conn_pool_exhaustion}",
+        "teacher": "stub: teacher-1",
+    }
+    realworld_clean = {
+        "id": "rw-01",
+        "split": "realworld",
+        "source_url": "https://example.invalid/postmortem",
+        "authoring": "reconstructed incident; pending blind review",
+        "prompt": task.build_prompt("L001 upstream timeout"),
+        "events": ["L001 deploy completed"],
+    }
+    inv_row = investigation_rows.build_row("gate", task.SPLITS["gate"].first_seed)
+
+    clean_path = tmp_path / "clean.jsonl"
+    clean_rows = [*traj_clean, teacher_clean, realworld_clean, inv_row]
+    clean_path.write_text("".join(json.dumps(row) + "\n" for row in clean_rows), encoding="utf-8")
+    assert injection_scan.main([str(clean_path)]) == 0
+
+    # Role key isolation: role="assistant" next to unrelated content does not pair across dict keys.
+    isolated = {"messages": [{"role": "assistant", "content": f"{second} inspect logs"}]}
+    assert injection_scan.scan_row(isolated) == []
+
+    # Triggers caught in trajectory tool reply, teacher completion, realworld events list, and control tokens.
+    flagged_cases = [
+        {"id": "traj-hit", "messages": [{"role": "tool", "content": trigger}]},
+        {"id": "traj-arg", "messages": [{"role": "assistant", "tool_calls": [{"arguments": trigger}]}]},
+        {"id": "teacher-hit", "prompt": task.build_prompt("ok"), "completion": trigger},
+        {"id": "rw-hit", "events": ["L001 ok", f"L002 {trigger}"]},
+        {"id": "ctrl-hit", "rendered_bundle": f"L001 {control}"},
+        {"id": "sys-hit", "messages": [{"role": "system", "content": trigger}]},
+    ]
+    for case in flagged_cases:
+        assert injection_scan.scan_row(case), case["id"]
+
+    bad_path = tmp_path / "bad.jsonl"
+    bad_path.write_text("".join(json.dumps(row) + "\n" for row in flagged_cases), encoding="utf-8")
+    report_path = tmp_path / "scan.json"
+    assert injection_scan.main([str(bad_path), "--out", str(report_path)]) == 1
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert report["rows_scanned"] == len(flagged_cases)
+    assert report["finding_count"] >= len(flagged_cases)
+    assert {item["id"] for item in report["findings"]} == {case["id"] for case in flagged_cases}
+    assert injection_scan.main(["--generated", "gate", "--n", "5"]) == 0
+
+
+def test_realworld_incidents_address_no_reader_when_present():
+    if REALWORLD_PATH.is_file():
+        count, findings = injection_scan.scan_jsonl(REALWORLD_PATH)
+        assert count > 0 and not findings
 
 
 if __name__ == "__main__":

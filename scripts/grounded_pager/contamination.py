@@ -1,5 +1,6 @@
 """Contamination check between training rows and eval items: exact duplicates by SHA-256 of the normalized bundle, near
-duplicates by MinHash over 5-token shingles with LSH."""
+duplicates by MinHash over 5-token shingles with LSH. Supports single-turn bundles, investigation rows and multi-turn
+investigation trajectories."""
 
 import argparse
 import hashlib
@@ -15,7 +16,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from scripts.grounded_pager import scoring  # noqa: E402
+from scripts.grounded_pager import generate, scoring, task  # noqa: E402
 
 SHINGLE_TOKENS = 5
 PERMUTATIONS = 128
@@ -31,25 +32,145 @@ _SIGNATURE_BYTES = struct.calcsize(_SIGNATURE_FORMAT)
 
 
 _LINE_ID = re.compile(r"l\d{3}")
+_BUDGET_LINE = re.compile(r"(?:^|\n)TOOL CALLS ALLOWED: \d+\s*$")
+_CALLS_LEFT = re.compile(r"(?:^|\n)\(tool calls left: \d+\)\s*$")
+_GP_ID = re.compile(r"^gp-([^-]+)-(\d+)$")
 
 
 def normalize_bundle(text: str) -> str:
     return " ".join(text.lower().split())
 
 
+def _content_text(content: object) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "".join(
+            part["text"]
+            for part in content
+            if isinstance(part, dict) and part.get("type") == "text" and isinstance(part.get("text"), str)
+        )
+    return ""
+
+
+def _clean_turn(text: str) -> str:
+    cleaned = _BUDGET_LINE.sub("", text)
+    return _CALLS_LEFT.sub("", cleaned).strip()
+
+
+def _seed_in_split(split: str, seed: int) -> bool:
+    spec = task.SPLITS.get(split)
+    if spec is None:
+        return False
+    stop = None if spec.size is None else spec.first_seed + spec.size
+    return seed >= spec.first_seed and (stop is None or seed < stop)
+
+
+def _resolve_incident_ref(row: dict) -> tuple[str, int] | None:
+    """Resolve ``(split, seed)`` from explicit fields (fail loud on out-of-range) or a valid ``gp-<split>-<seed>`` id."""
+    split, seed = row.get("split"), row.get("seed")
+    if split in task.SPLITS and isinstance(seed, int) and not isinstance(seed, bool):
+        return str(split), seed
+    row_id = row.get("id")
+    if isinstance(row_id, str) and (match := _GP_ID.fullmatch(row_id)):
+        parsed_split, parsed_seed = match.group(1), int(match.group(2))
+        if _seed_in_split(parsed_split, parsed_seed):
+            return parsed_split, parsed_seed
+    return None
+
+
+def _is_trajectory(row: dict) -> bool:
+    messages = row.get("messages")
+    if row.get("type") == "episode" or "tool_replies" in row:
+        return True
+    if not isinstance(messages, list):
+        return False
+    if "prompt" in row:
+        return True
+    return any(isinstance(m, dict) and (m.get("role") == "tool" or bool(m.get("tool_calls"))) for m in messages)
+
+
+def _extract_trajectory_text(row: dict) -> str:
+    parts: list[str] = []
+
+    def add(text: str) -> None:
+        cleaned = _clean_turn(text)
+        if cleaned and cleaned not in parts:
+            parts.append(cleaned)
+
+    prompt = row.get("prompt")
+    if isinstance(prompt, str):
+        add(prompt)
+    elif isinstance(prompt, list) and prompt:
+        add(scoring.user_turn(prompt))
+    messages = row.get("messages")
+    if isinstance(messages, list):
+        for message in messages:
+            if isinstance(message, dict) and message.get("role") in ("user", "tool"):
+                add(_content_text(message.get("content")))
+    tool_replies = row.get("tool_replies")
+    if isinstance(tool_replies, list):
+        for reply in tool_replies:
+            if isinstance(reply, dict):
+                add(_content_text(reply.get("content")))
+            elif isinstance(reply, str):
+                add(reply)
+    return "\n".join(parts)
+
+
 def row_bundle(row: dict) -> str:
-    """The normalized user turn of an item (``prompt``) or an SFT row (``messages``). Raises if the row has neither or
-    the turn is empty."""
+    """The normalized incident bundle of a single-turn item, SFT row, investigation row or investigation trajectory."""
+    if "rendered_bundle" in row and row["rendered_bundle"] is not None:
+        rendered = row["rendered_bundle"]
+        if not isinstance(rendered, str) or not (bundle := normalize_bundle(rendered)):
+            raise ValueError(f"row_bundle: row {row.get('id')!r} has an invalid 'rendered_bundle'")
+        return bundle
+
+    if _is_trajectory(row):
+        text = _extract_trajectory_text(row)
+        if bundle := normalize_bundle(text):
+            return bundle
+        if (ref := _resolve_incident_ref(row)) is not None:
+            return normalize_bundle(generate.build_incident(*ref).bundle.text)
+        raise ValueError(f"row_bundle: trajectory row {row.get('id')!r} holds no user or tool content")
+
+    if isinstance(row.get("prompt"), str):
+        if (ref := _resolve_incident_ref(row)) is not None:
+            return normalize_bundle(generate.build_incident(*ref).bundle.text)
+        if bundle := normalize_bundle(row["prompt"]):
+            return bundle
+        raise ValueError(f"row_bundle: row {row.get('id')!r} has an empty prompt")
+
     if "prompt" in row:
         messages = row["prompt"]
     elif "messages" in row:
         messages = row["messages"]
     else:
-        raise ValueError(f"row_bundle: row {row.get('id')!r} has neither 'prompt' nor 'messages'")
+        raise ValueError(f"row_bundle: row {row.get('id')!r} has neither 'rendered_bundle', 'prompt', nor 'messages'")
     bundle = normalize_bundle(scoring.user_turn(messages))
     if not bundle:
         raise ValueError(f"row_bundle: row {row.get('id')!r} has an empty user turn")
+    if (
+        "split" in row
+        and "seed" in row
+        and not task.LINE_ID_PATTERN.search(bundle)
+        and bundle.startswith("incident: alert ")
+        and "services:" in bundle
+        and (ref := _resolve_incident_ref(row)) is not None
+    ):
+        return normalize_bundle(generate.build_incident(*ref).bundle.text)
     return bundle
+
+
+def _row_variants(row: dict) -> list[str]:
+    """Primary bundle plus the deterministically rebuilt incident when a trajectory identifies a split and seed."""
+    primary = row_bundle(row)
+    variants = [primary]
+    if _is_trajectory(row) and row.get("rendered_bundle") is None and (ref := _resolve_incident_ref(row)) is not None:
+        rebuilt = normalize_bundle(generate.build_incident(*ref).bundle.text)
+        if rebuilt != primary:
+            variants.append(rebuilt)
+    return variants
 
 
 def bundle_digest(bundle: str) -> str:
@@ -89,16 +210,21 @@ def build_report(train_rows: list[dict], eval_rows: list[dict]) -> dict:
         raise ValueError(
             f"build_report: {len(train_rows)} train rows and {len(eval_rows)} eval rows; both are required"
         )
-    train_bundles = [row_bundle(row) for row in train_rows]
-    train_ids_by_digest = defaultdict(list)
-    buckets = defaultdict(list)
-    train_signatures = []
-    for index, bundle in enumerate(train_bundles):
-        train_ids_by_digest[bundle_digest(bundle)].append(train_rows[index]["id"])
-        signature = minhash_signature(bundle)
-        train_signatures.append(signature)
-        for key in _band_keys(signature):
-            buckets[key].append(index)
+    train_indices_by_digest: dict[str, list[int]] = defaultdict(list)
+    buckets: dict[tuple[int, ...], set[int]] = defaultdict(set)
+    train_signatures: list[list[tuple[int, ...]]] = []
+    for index, row in enumerate(train_rows):
+        variants = _row_variants(row)
+        row_sigs = []
+        for bundle in variants:
+            digest = bundle_digest(bundle)
+            if index not in train_indices_by_digest[digest]:
+                train_indices_by_digest[digest].append(index)
+            signature = minhash_signature(bundle)
+            row_sigs.append(signature)
+            for key in _band_keys(signature):
+                buckets[key].add(index)
+        train_signatures.append(row_sigs)
 
     exact_pairs = []
     near_pairs = []
@@ -106,16 +232,26 @@ def build_report(train_rows: list[dict], eval_rows: list[dict]) -> dict:
     without_candidate = 0
     histogram = [0] * HISTOGRAM_BINS
     for row in eval_rows:
-        bundle = row_bundle(row)
-        exact_pairs.extend(
-            {"train_id": train_id, "eval_id": row["id"]}
-            for train_id in train_ids_by_digest.get(bundle_digest(bundle), ())
-        )
-        signature = minhash_signature(bundle)
-        candidates = {index for key in _band_keys(signature) for index in buckets.get(key, ())}
+        variants = _row_variants(row)
+        matched_train_indices: list[int] = []
+        eval_sigs: list[tuple[int, ...]] = []
+        candidates: set[int] = set()
+        for bundle in variants:
+            for train_index in train_indices_by_digest.get(bundle_digest(bundle), ()):
+                if train_index not in matched_train_indices:
+                    matched_train_indices.append(train_index)
+            signature = minhash_signature(bundle)
+            eval_sigs.append(signature)
+            for key in _band_keys(signature):
+                candidates.update(buckets.get(key, ()))
+        exact_pairs.extend({"train_id": train_rows[idx]["id"], "eval_id": row["id"]} for idx in matched_train_indices)
         closest = 0.0
-        for index in candidates:
-            similarity = estimate_jaccard(train_signatures[index], signature)
+        for index in sorted(candidates):
+            similarity = max(
+                estimate_jaccard(train_sig, eval_sig)
+                for train_sig in train_signatures[index]
+                for eval_sig in eval_sigs
+            )
             closest = max(closest, similarity)
             pairs_above_threshold += similarity > NEAR_DUPLICATE_THRESHOLD
             near_pairs.append((similarity, train_rows[index]["id"], row["id"]))
@@ -149,12 +285,14 @@ def build_report(train_rows: list[dict], eval_rows: list[dict]) -> dict:
 
 
 def load_rows(paths: list[Path]) -> list[dict]:
-    """Every JSONL row of ``paths``; a row without an ``id`` takes ``<file name>:<line number>``."""
+    """Every JSONL row of ``paths``, skipping trajectory ``meta`` headers; assigns ``<file name>:<line number>``."""
     rows = []
     for path in paths:
-        for number, line in enumerate(path.read_text().splitlines(), start=1):
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
             if line.strip():
                 row = json.loads(line)
+                if row.get("type") == "meta":
+                    continue
                 row.setdefault("id", f"{path.name}:{number}")
                 rows.append(row)
     return rows
@@ -173,7 +311,8 @@ def main(argv: list[str] | None = None) -> None:
         "train_files": [str(path) for path in args.train],
         "eval_files": [str(path) for path in args.eval],
     } | report
-    args.out.write_text(json.dumps(report, indent=2) + "\n")
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({key: value for key, value in report.items() if key != "top_pairs"}, indent=2))
 
 

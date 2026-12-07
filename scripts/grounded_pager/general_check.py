@@ -4,12 +4,11 @@ scripts/grounded_pager/general_check.py --model <hub id or path> --out <dir outs
 
 import argparse
 import json
+import math
 import re
 import sys
+from collections import Counter
 from pathlib import Path
-
-import torch
-from transformers import AutoModelForCausalLM, AutoTokenizer
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
@@ -168,31 +167,51 @@ TOOL_USE = (
     ("What is the weather in Paris right now?", "get_weather", {"city": "paris"}),
     ("Is it raining in Tokyo at the moment?", "get_weather", {"city": "tokyo"}),
     ("How warm is it in Nairobi today?", "get_weather", {"city": "nairobi"}),
-    ("Convert 100 US dollars to euros.", "convert_currency", {"from_currency": "usd", "to_currency": "eur"}),
+    (
+        "Convert 100 US dollars to euros.",
+        "convert_currency",
+        {"amount": 100, "from_currency": "usd", "to_currency": "eur"},
+    ),
     (
         "How many Japanese yen is 50 British pounds?",
         "convert_currency",
-        {"from_currency": "gbp", "to_currency": "jpy"},
+        {"amount": 50, "from_currency": "gbp", "to_currency": "jpy"},
     ),
-    ("Change 250 euros into Indian rupees.", "convert_currency", {"from_currency": "eur", "to_currency": "inr"}),
-    ("Find flights from JFK to LHR on 2027-03-14.", "search_flights", {"origin": "jfk", "destination": "lhr"}),
-    ("I need a flight from DEL to SIN on 2027-01-05.", "search_flights", {"origin": "del", "destination": "sin"}),
-    ("Show me flights from SFO to NRT on 2027-06-30.", "search_flights", {"origin": "sfo", "destination": "nrt"}),
+    (
+        "Change 250 euros into Indian rupees.",
+        "convert_currency",
+        {"amount": 250, "from_currency": "eur", "to_currency": "inr"},
+    ),
+    (
+        "Find flights from JFK to LHR on 2027-03-14.",
+        "search_flights",
+        {"origin": "jfk", "destination": "lhr", "date": "2027-03-14"},
+    ),
+    (
+        "I need a flight from DEL to SIN on 2027-01-05.",
+        "search_flights",
+        {"origin": "del", "destination": "sin", "date": "2027-01-05"},
+    ),
+    (
+        "Show me flights from SFO to NRT on 2027-06-30.",
+        "search_flights",
+        {"origin": "sfo", "destination": "nrt", "date": "2027-06-30"},
+    ),
     ("What is the weather like in Lima?", "get_weather", {"city": "lima"}),
     (
         "What is 75 Swiss francs in Canadian dollars?",
         "convert_currency",
-        {"amount": "75", "from_currency": "chf", "to_currency": "cad"},
+        {"amount": 75, "from_currency": "chf", "to_currency": "cad"},
     ),
     (
         "How much is 1,200 Mexican pesos in US dollars?",
         "convert_currency",
-        {"amount": "1200", "from_currency": "mxn", "to_currency": "usd"},
+        {"amount": 1200, "from_currency": "mxn", "to_currency": "usd"},
     ),
     (
         "What will 300 Australian dollars get me in South Korean won?",
         "convert_currency",
-        {"from_currency": "aud", "to_currency": "krw"},
+        {"amount": 300, "from_currency": "aud", "to_currency": "krw"},
     ),
     (
         "I am flying from Mumbai to Dubai on 2027-02-11. Find me flights.",
@@ -214,8 +233,13 @@ NO_TOOL = (
     ("How do you say hello in Spanish?", ("hola",)),
 )
 
+TOOL_SCHEMAS = {spec["function"]["name"]: spec["function"]["parameters"] for spec in TOOLS}
+_EXACT_ARG_KEYS = frozenset({"from_currency", "to_currency", "origin", "destination", "date"})
+_FORBIDDEN_NO_TOOL_TAGS = ("<tool_call>", "</tool_call>", "<tool_response>", "</tool_response>")
+_BARE_TOOL_JSON = re.compile(
+    r'"name"\s*:\s*"(?:' + "|".join(re.escape(name) for name in TOOL_SCHEMAS) + r')"\s*,\s*"arguments"\s*:'
+)
 _NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
-_TOOL_CALL = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.DOTALL)
 
 
 def math_ok(reply: str, expected: str) -> bool:
@@ -264,24 +288,81 @@ def format_ok(reply: str, rule: str, expected: object) -> bool:
     raise ValueError(f"format_ok: unknown rule {rule!r}")
 
 
-def tool_ok(reply: str, name: str, arguments: dict[str, str]) -> bool:
-    """One well-formed call to ``name`` whose listed arguments hold the expected text, case ignored."""
-    calls = _TOOL_CALL.findall(reply)
-    if len(calls) != 1:
-        return False
+def parse_tool_call(reply: str) -> tuple[dict | None, str | None]:
+    """Parse one schema-valid ``<tool_call>...</tool_call>`` block; returns ``(call, error_code)``."""
+    if "<tool_response>" in reply or "</tool_response>" in reply:
+        return None, "hallucinated_tool_response"
+    if reply.count("<tool_call>") != 1 or reply.count("</tool_call>") != 1:
+        return None, "wrong_tag_count"
+    start = reply.index("<tool_call>")
+    end = reply.index("</tool_call>")
+    if end < start:
+        return None, "reversed_tags"
+    if reply[end + len("</tool_call>") :].strip():
+        return None, "trailing_text"
+    body = reply[start + len("<tool_call>") : end].strip()
     try:
-        call = json.loads(calls[0])
+        call = json.loads(body)
     except json.JSONDecodeError:
+        return None, "invalid_json"
+    if not isinstance(call, dict) or set(call) != {"name", "arguments"}:
+        return None, "unexpected_keys"
+    name, given = call["name"], call["arguments"]
+    if not isinstance(name, str) or name not in TOOL_SCHEMAS:
+        return None, "unknown_tool"
+    if not isinstance(given, dict):
+        return None, "invalid_arguments"
+    schema = TOOL_SCHEMAS[name]
+    props, required = schema["properties"], schema["required"]
+    if not set(required) <= set(given):
+        return None, "missing_required"
+    if not set(given) <= set(props):
+        return None, "unknown_argument"
+    for key, value in given.items():
+        expected_type = props[key]["type"]
+        if expected_type == "number":
+            if not isinstance(value, int | float) or isinstance(value, bool) or not math.isfinite(value):
+                return None, "bad_arg_type"
+        elif expected_type == "string":
+            if not isinstance(value, str) or not value.strip():
+                return None, "bad_arg_type"
+    return call, None
+
+
+def tool_ok(reply: str, name: str, arguments: dict[str, object]) -> bool:
+    """One schema-valid call to ``name`` whose listed arguments match the expected values."""
+    call, error = parse_tool_call(reply)
+    if error is not None or call is None or call["name"] != name:
         return False
-    given = call.get("arguments", {})
-    if call.get("name") != name or not isinstance(given, dict):
+    given = call["arguments"]
+    for key, expected in arguments.items():
+        value = given.get(key)
+        if isinstance(expected, int | float) and not isinstance(expected, bool):
+            if not isinstance(value, int | float) or isinstance(value, bool) or float(value) != float(expected):
+                return False
+        elif key in _EXACT_ARG_KEYS:
+            if not isinstance(value, str) or value.strip().lower() != str(expected).strip().lower():
+                return False
+        elif not isinstance(value, str) or str(expected).lower() not in value.lower():
+            return False
+    return True
+
+
+def no_tool_format_ok(reply: str) -> bool:
+    """True when ``reply`` emits no tool tags and no bare JSON tool invocation."""
+    if any(tag in reply for tag in _FORBIDDEN_NO_TOOL_TAGS):
         return False
-    return all(expected in str(given.get(key, "")).lower() for key, expected in arguments.items())
+    if _BARE_TOOL_JSON.search(reply):
+        return False
+    parsed = _json_body(reply.strip())
+    if isinstance(parsed, dict) and parsed.get("name") in TOOL_SCHEMAS and "arguments" in parsed:
+        return False
+    return True
 
 
 def no_tool_ok(reply: str, accepted: tuple[str, ...]) -> bool:
-    """A direct answer holding an accepted text, with no tool call."""
-    return "<tool_call>" not in reply and knowledge_ok(reply, accepted)
+    """A direct answer holding an accepted text, with no tool call or tag drift."""
+    return no_tool_format_ok(reply) and knowledge_ok(reply, accepted)
 
 
 def build_cases() -> list[dict]:
@@ -302,20 +383,65 @@ def build_cases() -> list[dict]:
 
 
 def mark(cases: list[dict], replies: list[str]) -> dict:
-    """Per-area and overall accuracy, with one row per prompt."""
+    """Per-area and overall accuracy, tool-format drift summary, and one row per prompt."""
     rows = []
+    tool_call_total = tool_call_valid = 0
+    no_tool_total = no_tool_valid = 0
+    spurious_tool_calls = 0
+    error_counts: Counter[str] = Counter()
+
     for case, reply in zip(cases, replies, strict=True):
         check, arguments = case["check"]
-        rows.append({"area": case["area"], "prompt": case["prompt"], "reply": reply, "ok": check(reply, *arguments)})
+        row = {"area": case["area"], "prompt": case["prompt"], "reply": reply, "ok": check(reply, *arguments)}
+        if check is tool_ok:
+            tool_call_total += 1
+            _, error = parse_tool_call(reply)
+            valid = error is None
+            tool_call_valid += valid
+            row["tool_format_ok"] = valid
+            row["tool_error"] = error
+            if error is not None:
+                error_counts[error] += 1
+        elif check is no_tool_ok:
+            no_tool_total += 1
+            valid = no_tool_format_ok(reply)
+            no_tool_valid += valid
+            row["tool_format_ok"] = valid
+            row["tool_error"] = None if valid else "unexpected_tool_syntax"
+            if not valid:
+                error_counts["unexpected_tool_syntax"] += 1
+        elif any(tag in reply for tag in _FORBIDDEN_NO_TOOL_TAGS):
+            spurious_tool_calls += 1
+        rows.append(row)
+
     areas = {}
     for area in dict.fromkeys(row["area"] for row in rows):
         marks = [row["ok"] for row in rows if row["area"] == area]
         areas[area] = {"n": len(marks), "accuracy": sum(marks) / len(marks)}
-    return {"n": len(rows), "accuracy": sum(row["ok"] for row in rows) / len(rows), "areas": areas, "rows": rows}
+
+    tool_prompts = tool_call_total + no_tool_total
+    tool_format = {
+        "tool_call_prompts": tool_call_total,
+        "tool_call_format_ok": tool_call_valid / tool_call_total if tool_call_total else None,
+        "no_tool_prompts": no_tool_total,
+        "no_tool_abstention_ok": no_tool_valid / no_tool_total if no_tool_total else None,
+        "overall_tool_format_ok": (tool_call_valid + no_tool_valid) / tool_prompts if tool_prompts else None,
+        "non_tool_spurious_tool_calls": spurious_tool_calls,
+        "error_counts": dict(sorted(error_counts.items())),
+    }
+    return {
+        "n": len(rows),
+        "accuracy": sum(row["ok"] for row in rows) / len(rows),
+        "areas": areas,
+        "tool_format": tool_format,
+        "rows": rows,
+    }
 
 
-@torch.inference_mode()
 def generate(model_name: str, cases: list[dict]) -> list[str]:
+    import torch  # noqa: PLC0415
+    from transformers import AutoModelForCausalLM, AutoTokenizer  # noqa: PLC0415
+
     tokenizer = AutoTokenizer.from_pretrained(model_name, padding_side="left")
     if tokenizer.pad_token_id is None:
         tokenizer.pad_token = tokenizer.eos_token
@@ -331,12 +457,18 @@ def generate(model_name: str, cases: list[dict]) -> list[str]:
         for case in cases
     ]
     replies: list[str] = []
-    for start in range(0, len(texts), BATCH_SIZE):
-        batch = tokenizer(
-            texts[start : start + BATCH_SIZE], return_tensors="pt", padding=True, add_special_tokens=False
-        )
-        output = model.generate(**batch.to("cuda"), do_sample=False, max_new_tokens=MAX_NEW_TOKENS)
-        replies += tokenizer.batch_decode(output[:, batch["input_ids"].shape[1] :], skip_special_tokens=True)
+    with torch.inference_mode():
+        for start in range(0, len(texts), BATCH_SIZE):
+            batch = tokenizer(
+                texts[start : start + BATCH_SIZE], return_tensors="pt", padding=True, add_special_tokens=False
+            )
+            output = model.generate(
+                **batch.to("cuda"),
+                do_sample=False,
+                max_new_tokens=MAX_NEW_TOKENS,
+                pad_token_id=tokenizer.pad_token_id,
+            )
+            replies += tokenizer.batch_decode(output[:, batch["input_ids"].shape[1] :], skip_special_tokens=True)
     return replies
 
 
@@ -350,7 +482,7 @@ def main() -> None:
     cases = build_cases()
     report = {"model": args.model, **mark(cases, generate(args.model, cases))}
     (out_dir / "general_check.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({key: report[key] for key in ("model", "n", "accuracy", "areas")}, indent=2))
+    print(json.dumps({key: report[key] for key in ("model", "n", "accuracy", "areas", "tool_format")}, indent=2))
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ import sys
 
 import pytest
 
-from scripts.grounded_pager import contamination, generate, scoring, task
+from scripts.grounded_pager import contamination, generate, investigation, investigation_rows, scoring, task
 
 # Pins the shingle hash: a change here makes earlier reports incomparable.
 PINNED_SIGNATURE_HEAD = (1686997978, 2576030328, 351226809)
@@ -158,6 +158,114 @@ def test_cli_is_deterministic_across_processes(tmp_path, train_rows):
     assert reports[0]["train_files"] == [str(train_path)]
     assert reports[0]["top_pairs"][0]["jaccard_estimate"] == 1.0
     assert reports[0]["top_pairs"][1]["eval_id"] == "eval-near"
+
+
+def _simulated_trajectory(split: str, seed: int, *, n_services: int = 3, row_id: str | None = None) -> dict:
+    incident = generate.build_incident(split, seed)
+    view = investigation.open_investigation(incident)
+    messages = [
+        {"role": "system", "content": task.INVESTIGATION_PROMPT},
+        {"role": "user", "content": f"{view.opening()}\nTOOL CALLS ALLOWED: 8"},
+    ]
+    calls_left = 8
+    for service in view.services[:n_services]:
+        call = {"id": f"c-{calls_left}", "function": {"name": "read_logs", "arguments": json.dumps({"service": service})}}
+        messages.append({"role": "assistant", "content": "", "tool_calls": [call]})
+        calls_left -= 1
+        messages.append(
+            {
+                "role": "tool",
+                "name": "read_logs",
+                "tool_call_id": call["id"],
+                "content": f"{view.answer('read_logs', service)}\n(tool calls left: {calls_left})",
+            }
+        )
+    messages.append({"role": "assistant", "content": f"ROOT_CAUSE: \\boxed{{{incident.item['answer']}}}"})
+    return {
+        "type": "episode",
+        "id": row_id or incident.item["id"],
+        "messages": messages,
+    }
+
+
+def test_investigation_rows_match_bundles_and_stay_disjoint_across_splits():
+    gate_first = task.SPLITS["gate"].first_seed
+    test_first = task.SPLITS["test"].first_seed
+    heldout_first = task.SPLITS["heldout"].first_seed
+
+    gate_full = investigation_rows.build_rows("gate", 5)
+    gate_compact = investigation_rows.build_rows("gate", 5, include_bundle=False)
+    gate_items = generate.build_items("gate", 5)
+    assert contamination.build_report(gate_full, gate_items)["exact_duplicate_pairs"] == 5
+    assert contamination.build_report(gate_compact, gate_items)["exact_duplicate_pairs"] == 5
+    assert contamination.build_report(gate_compact, gate_full)["exact_duplicate_pairs"] == 5
+
+    train_rows = investigation_rows.build_rows("train", 20)
+    eval_rows = [
+        *gate_full,
+        *investigation_rows.build_rows("test", 5, test_first, include_bundle=False),
+        *investigation_rows.build_rows("heldout", 5, heldout_first),
+    ]
+    report = contamination.build_report(train_rows, eval_rows)
+    assert report["exact_duplicate_pairs"] == 0
+    assert report["pairs_above_threshold"] == 0
+    assert report["max_jaccard_estimate"] < 0.2
+    assert contamination.row_bundle(gate_full[0]) == contamination.normalize_bundle(
+        generate.build_incident("gate", gate_first).bundle.text
+    )
+
+
+def test_investigation_trajectories_detect_leaks_and_ignore_boilerplate(tmp_path):
+    train_trajs = [_simulated_trajectory("train", seed, n_services=2) for seed in range(12)]
+    eval_rows = [
+        *investigation_rows.build_rows("gate", 6),
+        *investigation_rows.build_rows("test", 6),
+        *investigation_rows.build_rows("heldout", 6),
+    ]
+    clean = contamination.build_report(train_trajs, eval_rows)
+    assert clean["exact_duplicate_pairs"] == 0
+    assert clean["pairs_above_threshold"] == 0
+    assert clean["max_jaccard_estimate"] < 0.2
+
+    leaked_ref = _simulated_trajectory("test", task.SPLITS["test"].first_seed + 1, n_services=1)
+    assert contamination.build_report([leaked_ref], eval_rows)["exact_duplicate_pairs"] == 1
+
+    # Even without a gp- id, tool replies containing an eval bundle are flagged.
+    eval_bundle = generate.build_item("test", task.SPLITS["test"].first_seed + 2)["prompt"][1]["content"]
+    custom_traj = {
+        "id": "custom-traj",
+        "prompt": "INCIDENT: custom alert\nWINDOW: now\nSERVICES: svc_a\nTOOL CALLS ALLOWED: 8",
+        "messages": [
+            {"role": "assistant", "content": None, "tool_calls": [{"function": {"name": "read_logs"}}]},
+            {"role": "tool", "content": f"{eval_bundle}\n(tool calls left: 7)"},
+        ],
+    }
+    custom_report = contamination.build_report([custom_traj], eval_rows)
+    assert custom_report["pairs_above_threshold"] == 1
+    assert custom_report["top_pairs"][0]["eval_id"] == f"gp-test-{task.SPLITS['test'].first_seed + 2}"
+
+    # CLI skips trajectory meta headers and reads episodes deterministically.
+    traj_path = tmp_path / "trajectories.jsonl"
+    eval_path = tmp_path / "eval.jsonl"
+    out_path = tmp_path / "report.json"
+    traj_lines = [{"type": "meta", "model": "m"}, *train_trajs[:3], leaked_ref]
+    traj_path.write_text("".join(json.dumps(row) + "\n" for row in traj_lines), encoding="utf-8")
+    eval_path.write_text("".join(json.dumps(row) + "\n" for row in eval_rows), encoding="utf-8")
+    contamination.main(["--train", str(traj_path), "--eval", str(eval_path), "--out", str(out_path)])
+    cli_report = json.loads(out_path.read_text(encoding="utf-8"))
+    assert cli_report["train_rows"] == 4
+    assert cli_report["exact_duplicate_pairs"] == 1
+    assert cli_report["exact_duplicates"] == [{"train_id": leaked_ref["id"], "eval_id": leaked_ref["id"]}]
+
+
+def test_short_unrelated_trajectories_do_not_match_on_budget_boilerplate():
+    train_traj = _simulated_trajectory("train", 0, n_services=1)
+    eval_traj = _simulated_trajectory("test", task.SPLITS["test"].first_seed, n_services=1)
+    assert "tool calls left" not in contamination.row_bundle(train_traj)
+    assert "tool calls allowed" not in contamination.row_bundle(train_traj)
+    report = contamination.build_report([train_traj], [eval_traj])
+    assert report["exact_duplicate_pairs"] == 0
+    assert report["pairs_above_threshold"] == 0
 
 
 if __name__ == "__main__":
