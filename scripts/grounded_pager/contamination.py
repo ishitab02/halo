@@ -4,6 +4,7 @@ duplicates by MinHash over 5-token shingles with LSH."""
 import argparse
 import hashlib
 import json
+import re
 import struct
 import sys
 from collections import defaultdict
@@ -27,6 +28,9 @@ LISTED_PAIRS = 10
 _ROWS_PER_BAND = PERMUTATIONS // BANDS
 _SIGNATURE_FORMAT = f"<{PERMUTATIONS}I"
 _SIGNATURE_BYTES = struct.calcsize(_SIGNATURE_FORMAT)
+
+
+_LINE_ID = re.compile(r"l\d{3}")
 
 
 def normalize_bundle(text: str) -> str:
@@ -53,8 +57,9 @@ def bundle_digest(bundle: str) -> str:
 
 
 def minhash_signature(bundle: str) -> tuple[int, ...]:
-    """``PERMUTATIONS`` minima over the bundle's shingles, one per 32-bit slice of each shingle's SHAKE-256 output."""
-    tokens = bundle.split()
+    """``PERMUTATIONS`` minima over the bundle's shingles, one per 32-bit slice of each shingle's SHAKE-256 output.
+    Line IDs are left out of the shingles, so a renumbered copy of a bundle still matches it."""
+    tokens = [token for token in bundle.split() if not _LINE_ID.fullmatch(token)]
     count = max(len(tokens) - SHINGLE_TOKENS + 1, 1)
     shingles = {" ".join(tokens[start : start + SHINGLE_TOKENS]) for start in range(count)}
     hashes = [

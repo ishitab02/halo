@@ -1,5 +1,5 @@
 """A short general-ability check for a base model and a fine-tune of it: arithmetic, common knowledge, output-format
-rules and tool calls, 40 fixed prompts with greedy decoding and programmatic marking. Run as ``python
+rules and tool calls, 80 fixed prompts with greedy decoding and programmatic marking. Run as ``python
 scripts/grounded_pager/general_check.py --model <hub id or path> --out <dir outside the repo>``."""
 
 import argparse
@@ -17,7 +17,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from scripts.grounded_pager.eval import model_slug, require_outside_repo  # noqa: E402
 
-MAX_NEW_TOKENS = 256
+MAX_NEW_TOKENS = 1024
 BATCH_SIZE = 8
 
 MATH = (
@@ -31,6 +31,30 @@ MATH = (
     ("What is 15 percent of 200? Give only the number.", "30"),
     ("A rectangle is 7 cm by 9 cm. What is its area in square cm? Give only the number.", "63"),
     ("If 3x + 5 = 20, what is x? Give only the number.", "5"),
+    ("Pens are sold at 3 for 2 dollars. How many dollars do 27 pens cost? End with the number.", "18"),
+    ("What is 37 * 43 - 29 * 17? End with the number.", "1098"),
+    (
+        "An empty tank holds 240 litres. It fills at 12 litres per minute while draining at 4 litres per minute. "
+        "After how many minutes is it full? End with the number.",
+        "30",
+    ),
+    ("What is the remainder when 2 to the power of 20 is divided by 7? End with the number.", "4"),
+    (
+        "The mean of five numbers is 18. Four of them are 12, 15, 20 and 25. What is the fifth? End with the number.",
+        "18",
+    ),
+    ("How many prime numbers lie between 50 and 80? End with the number.", "7"),
+    (
+        "A car drives 150 km at 50 km per hour, then 150 km at 75 km per hour. What is its average speed over the "
+        "whole trip in km per hour? End with the number.",
+        "60",
+    ),
+    ("What is the least common multiple of 18, 24 and 40? End with the number.", "360"),
+    (
+        "Four workers build a wall in 15 days. How many days do six workers need at the same rate? End with the number.",
+        "10",
+    ),
+    ("What is the sum of the integers from 1 to 60 that are divisible by 3? End with the number.", "630"),
 )
 KNOWLEDGE = (
     ("What is the capital of Australia?", ("canberra",)),
@@ -43,6 +67,16 @@ KNOWLEDGE = (
     ("What is the freezing point of water in degrees Celsius?", ("0", "zero")),
     ("Which organ pumps blood through the human body?", ("heart",)),
     ("What is the longest river in South America?", ("amazon",)),
+    ("Which element has the atomic number 26?", ("iron",)),
+    ("Who developed the general theory of relativity?", ("einstein",)),
+    ("What is the capital of Kazakhstan?", ("astana", "nur-sultan")),
+    ("Which organelle is called the powerhouse of the cell?", ("mitochondria", "mitochondrion")),
+    ("In which year did the Berlin Wall fall?", ("1989",)),
+    ("What is the SI unit of electrical resistance?", ("ohm", "ohms")),
+    ("Who painted the ceiling of the Sistine Chapel?", ("michelangelo",)),
+    ("What is the smallest prime number greater than 100?", ("101",)),
+    ("Which data structure removes items in first-in, first-out order?", ("queue",)),
+    ("What is the chemical formula of table salt?", ("nacl",)),
 )
 FORMAT = (
     ("Reply with the single word yes and nothing else.", "exact", "yes"),
@@ -59,6 +93,34 @@ FORMAT = (
     ),
     ("Translate the word cat into French. Reply with one word in lower case.", "exact", "chat"),
     ("Repeat this text exactly and add nothing: blue-42-river", "exact", "blue-42-river"),
+    ("List the first five prime numbers separated by commas and nothing else.", "exact", "2,3,5,7,11"),
+    ("Write the word river backwards and nothing else.", "exact", "revir"),
+    (
+        "Return a JSON array of the numbers 1 to 5 in descending order and nothing else.",
+        "json_equals",
+        [5, 4, 3, 2, 1],
+    ),
+    ("Write exactly three sentences about the sea. End each with a full stop.", "sentence_count", 3),
+    (
+        "Write the words north, south, east and west in alphabetical order, one per line and nothing else.",
+        "lines",
+        ["east", "north", "south", "west"],
+    ),
+    (
+        'Return a JSON object with the key "total" set to the sum of 14 and 29 and the key "ok" set to true, '
+        "and nothing else.",
+        "json_equals",
+        {"total": 43, "ok": True},
+    ),
+    ("Write a sentence of exactly six words about cats.", "word_count", 6),
+    ("Write the number 7 as a word in upper case and nothing else.", "exact_case", "SEVEN"),
+    (
+        "Write the letters a to e, each followed by its position in the alphabet, as a1 b2 and so on, separated "
+        "by single spaces and nothing else.",
+        "exact",
+        "a1 b2 c3 d4 e5",
+    ),
+    ("Write one sentence about a dog that does not contain the letter e.", "excludes", "e"),
 )
 TOOLS = (
     {
@@ -89,7 +151,7 @@ TOOLS = (
         "type": "function",
         "function": {
             "name": "search_flights",
-            "description": "Find flights between two airports on a date.",
+            "description": "Find flights between two airports, given as IATA codes, on a date given as YYYY-MM-DD.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -117,6 +179,39 @@ TOOL_USE = (
     ("I need a flight from DEL to SIN on 2027-01-05.", "search_flights", {"origin": "del", "destination": "sin"}),
     ("Show me flights from SFO to NRT on 2027-06-30.", "search_flights", {"origin": "sfo", "destination": "nrt"}),
     ("What is the weather like in Lima?", "get_weather", {"city": "lima"}),
+    (
+        "What is 75 Swiss francs in Canadian dollars?",
+        "convert_currency",
+        {"amount": "75", "from_currency": "chf", "to_currency": "cad"},
+    ),
+    (
+        "How much is 1,200 Mexican pesos in US dollars?",
+        "convert_currency",
+        {"amount": "1200", "from_currency": "mxn", "to_currency": "usd"},
+    ),
+    (
+        "What will 300 Australian dollars get me in South Korean won?",
+        "convert_currency",
+        {"from_currency": "aud", "to_currency": "krw"},
+    ),
+    (
+        "I am flying from Mumbai to Dubai on 2027-02-11. Find me flights.",
+        "search_flights",
+        {"origin": "bom", "destination": "dxb", "date": "2027-02-11"},
+    ),
+    (
+        "Find flights from LAX to CDG on the 4th of July 2027.",
+        "search_flights",
+        {"origin": "lax", "destination": "cdg", "date": "2027-07-04"},
+    ),
+    ("How hot is it in the capital of Japan?", "get_weather", {"city": "tokyo"}),
+    ("Do I need an umbrella in Buenos Aires today?", "get_weather", {"city": "buenos aires"}),
+)
+# Prompts the listed tools cannot help with: the reply answers directly and calls nothing.
+NO_TOOL = (
+    ("What is 12 times 12?", ("144",)),
+    ("Which is longer, a kilometre or a mile?", ("mile",)),
+    ("How do you say hello in Spanish?", ("hola",)),
 )
 
 _NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
@@ -133,6 +228,14 @@ def knowledge_ok(reply: str, accepted: tuple[str, ...]) -> bool:
     return any(re.search(rf"(?<![a-z0-9]){re.escape(answer)}(?![a-z0-9])", reply.lower()) for answer in accepted)
 
 
+def _json_body(text: str) -> object:
+    """The reply parsed as JSON, code fence allowed; None when it does not parse."""
+    try:
+        return json.loads(text.removeprefix("```json").removeprefix("```").removesuffix("```").strip())
+    except json.JSONDecodeError:
+        return None
+
+
 def format_ok(reply: str, rule: str, expected: object) -> bool:
     text = reply.strip()
     if rule == "exact":
@@ -140,11 +243,18 @@ def format_ok(reply: str, rule: str, expected: object) -> bool:
     if rule == "exact_case":
         return text.rstrip(".") == expected
     if rule == "json_keys":
-        try:
-            parsed = json.loads(text.removeprefix("```json").removeprefix("```").removesuffix("```").strip())
-        except json.JSONDecodeError:
-            return False
+        parsed = _json_body(text)
         return isinstance(parsed, dict) and sorted(parsed) == expected
+    if rule == "json_equals":
+        return _json_body(text) == expected
+    if rule == "lines":
+        return [line.strip().lower() for line in text.splitlines() if line.strip()] == expected
+    if rule == "sentence_count":
+        return text.endswith(".") and len(re.findall(r"[.!?]+", text)) == expected
+    if rule == "word_count":
+        return len(text.split()) == expected
+    if rule == "excludes":
+        return len(text.split()) >= 3 and str(expected) not in text.lower()
     if rule == "line_count":
         return len([line for line in text.splitlines() if line.strip()]) == expected
     if rule == "max_words":
@@ -169,6 +279,11 @@ def tool_ok(reply: str, name: str, arguments: dict[str, str]) -> bool:
     return all(expected in str(given.get(key, "")).lower() for key, expected in arguments.items())
 
 
+def no_tool_ok(reply: str, accepted: tuple[str, ...]) -> bool:
+    """A direct answer holding an accepted text, with no tool call."""
+    return "<tool_call>" not in reply and knowledge_ok(reply, accepted)
+
+
 def build_cases() -> list[dict]:
     cases = [{"area": "math", "prompt": prompt, "check": (math_ok, (answer,))} for prompt, answer in MATH]
     cases += [{"area": "knowledge", "prompt": prompt, "check": (knowledge_ok, (ok,))} for prompt, ok in KNOWLEDGE]
@@ -178,6 +293,10 @@ def build_cases() -> list[dict]:
     cases += [
         {"area": "tool_use", "prompt": prompt, "tools": list(TOOLS), "check": (tool_ok, (name, arguments))}
         for prompt, name, arguments in TOOL_USE
+    ]
+    cases += [
+        {"area": "tool_use", "prompt": prompt, "tools": list(TOOLS), "check": (no_tool_ok, (accepted,))}
+        for prompt, accepted in NO_TOOL
     ]
     return cases
 
@@ -222,7 +341,7 @@ def generate(model_name: str, cases: list[dict]) -> list[str]:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Mark a model on 40 fixed general prompts.")
+    parser = argparse.ArgumentParser(description="Mark a model on 80 fixed general prompts.")
     parser.add_argument("--model", required=True, help="hub id or local path")
     parser.add_argument("--out", required=True, type=Path, help="output directory outside the repository")
     args = parser.parse_args()

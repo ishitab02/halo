@@ -2,12 +2,13 @@
 
 import json
 import random
+import re
 import subprocess
 import sys
 
 import pytest
 
-from scripts.grounded_pager import contamination, task
+from scripts.grounded_pager import contamination, generate, scoring, task
 
 # Pins the shingle hash: a change here makes earlier reports incomparable.
 PINNED_SIGNATURE_HEAD = (1686997978, 2576030328, 351226809)
@@ -68,6 +69,17 @@ def test_near_duplicate_with_a_few_changed_tokens(train_rows):
     assert 0.8 < report["max_jaccard_estimate"] < 1.0
     assert report["pairs_above_threshold"] == 1
     assert report["max_similarity_histogram"]["0.8-0.9"] + report["max_similarity_histogram"]["0.9-1.0"] == 1
+
+
+def test_renumbered_lines_do_not_hide_a_copy():
+    item = generate.build_item("train", 7)
+    bundle = scoring.user_turn(item["prompt"])
+    renumbered = re.sub(r"\bL(\d{3})\b", lambda match: f"L{int(match.group(1)) + 1:03d}", bundle)
+    assert renumbered != bundle
+    report = contamination.build_report([item], [build_row("eval-renumbered", renumbered)])
+    assert report["exact_duplicate_pairs"] == 0
+    assert report["max_jaccard_estimate"] == 1.0
+    assert report["pairs_above_threshold"] == 1
 
 
 def test_estimate_tracks_true_jaccard():

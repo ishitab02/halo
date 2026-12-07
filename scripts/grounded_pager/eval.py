@@ -126,6 +126,13 @@ def load_realworld_items() -> list[dict]:
     for item in items:
         if item["split"] != REALWORLD_SPLIT:
             raise ValueError(f"{REALWORLD_PATH}: item {item['id']!r} has split {item['split']!r}")
+        if item["prompt"][0] != {"role": "system", "content": task.SYSTEM_PROMPT}:
+            raise ValueError(f"{REALWORLD_PATH}: item {item['id']!r} does not open with task.SYSTEM_PROMPT")
+        if not task.ANSWER_PATTERN.fullmatch(item["answer"]) or item["answer"].split("|")[1] not in task.FAULTS:
+            raise ValueError(f"{REALWORLD_PATH}: item {item['id']!r} has answer {item['answer']!r}")
+        gold = set(item["gold_evidence"])
+        if not gold or not gold <= scoring.bundle_line_ids(item):
+            raise ValueError(f"{REALWORLD_PATH}: item {item['id']!r} has gold evidence missing from its bundle")
     return items
 
 
@@ -141,8 +148,10 @@ def build_split_items(split: str, n: int, item_seed_offset: int) -> tuple[list[d
         raise ValueError(f"--item_seed_offset applies to {sorted(FRESH_SPLITS)} only, not to {split!r}")
     generator_split = FRESH_SPLITS[split] if item_seed_offset else split
     spec = task.SPLITS[generator_split]
-    if spec.size is not None and n > spec.size:
-        raise ValueError(f"--n_{split} is {n}, but split {generator_split!r} holds {spec.size} seeds")
+    if spec.size is not None and item_seed_offset + n > spec.size:
+        raise ValueError(
+            f"--n_{split} is {n} at offset {item_seed_offset}, but split {generator_split!r} holds {spec.size} seeds"
+        )
     first_seed = spec.first_seed + item_seed_offset
     items = generate.build_items(generator_split, n, first_seed=first_seed)
     return items, {"source": "generator", "generator_split": generator_split, "first_seed": first_seed, "n": n}
@@ -234,6 +243,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2], help="Sampling seeds, one pass each.")
     parser.add_argument(
         "--item_seed_offset",
+        "--item_seed",
         type=int,
         default=0,
         help=(
@@ -259,6 +269,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     args = parser.parse_args(argv)
     if args.api_key_env and not args.base_url:
         parser.error("--api_key_env is used only with --base_url")
+    for split in DEFAULT_ITEM_COUNTS:
+        if getattr(args, f"n_{split}") < 1:
+            parser.error(f"--n_{split} must be at least 1")
     return args
 
 
@@ -270,7 +283,11 @@ def main(argv: list[str] | None = None) -> None:
         n = getattr(args, f"n_{split}", None)
         items_by_split[split], item_sources[split] = build_split_items(split, n, args.item_seed_offset)
     if args.base_url:
-        api_key = os.environ[args.api_key_env] if args.api_key_env else None
+        api_key = None
+        if args.api_key_env:
+            if args.api_key_env not in os.environ:
+                raise SystemExit(f"--api_key_env names {args.api_key_env}, which is not set in the environment")
+            api_key = os.environ[args.api_key_env]
         backend: Backend = ChatCompletionsBackend(args.base_url, args.model, SAMPLING, args.batch_size, api_key)
     else:
         backend = build_transformers_backend(args.model, args.batch_size)

@@ -3,6 +3,8 @@ the repository write guard and the split-to-generator mapping."""
 
 import json
 import statistics
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
@@ -229,13 +231,62 @@ def test_realworld_file_is_required_and_checked(tmp_path, monkeypatch):
     monkeypatch.setattr(pager_eval, "REALWORLD_PATH", path)
     with pytest.raises(FileNotFoundError, match="does not exist"):
         pager_eval.build_split_items("realworld", None, 0)
-    path.write_text(json.dumps({"id": "rw-1", "split": "realworld"}) + "\n\n")
+    good = build_item(1, "realworld")
+    path.write_text(json.dumps(good) + "\n\n")
     items, source = pager_eval.build_split_items("realworld", None, 5)
-    assert items == [{"id": "rw-1", "split": "realworld"}]
+    assert items == [good]
     assert source["n"] == 1
-    path.write_text(json.dumps({"id": "rw-2", "split": "test"}) + "\n")
-    with pytest.raises(ValueError, match="rw-2"):
-        pager_eval.build_split_items("realworld", None, 0)
+    broken = {
+        "has split": good | {"split": "test"},
+        "SYSTEM_PROMPT": good | {"prompt": [{"role": "system", "content": "other"}, good["prompt"][1]]},
+        "has answer": good | {"answer": "svc_realworld_1|slow_disk"},
+        "gold evidence": good | {"gold_evidence": ["L009"]},
+    }
+    for message, item in broken.items():
+        path.write_text(json.dumps(item) + "\n")
+        with pytest.raises(ValueError, match=message):
+            pager_eval.build_split_items("realworld", None, 0)
+
+
+def test_server_backend_sends_the_fixed_sampling_and_the_seed():
+    bodies = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            bodies.append((self.path, self.headers["Authorization"], body))
+            reply = {"choices": [{"message": {"content": body["messages"][-1]["content"].upper()}}]}
+            payload = json.dumps(reply).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        backend = pager_eval.ChatCompletionsBackend(
+            f"http://127.0.0.1:{server.server_port}", "served", pager_eval.SAMPLING, 2, "token"
+        )
+        prompts = [[{"role": "user", "content": text}] for text in ("one", "two", "three")]
+        assert backend.generate(prompts, seed=7) == ["ONE", "TWO", "THREE"]
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert len(bodies) == 3
+    for path, authorization, body in bodies:
+        assert (path, authorization) == ("/v1/chat/completions", "Bearer token")
+        assert {key: value for key, value in body.items() if key != "messages"} == {
+            "model": "served",
+            "temperature": 0.7,
+            "top_p": 0.8,
+            "top_k": 20,
+            "max_tokens": 384,
+            "seed": 7,
+        }
 
 
 def test_cli_defaults_and_flags(tmp_path):
@@ -244,8 +295,11 @@ def test_cli_defaults_and_flags(tmp_path):
     assert args.seeds == [0, 1, 2]
     assert (args.n_test, args.n_heldout, args.n_gate, args.n_val) == (300, 200, 300, 200)
     assert (args.item_seed_offset, args.batch_size, args.base_url, args.api_key_env) == (0, 16, None, None)
+    assert pager_eval.parse_args(["--model", "m", "--out", str(tmp_path), "--item_seed", "5"]).item_seed_offset == 5
     with pytest.raises(SystemExit):
         pager_eval.parse_args(["--model", "m", "--out", str(tmp_path), "--api_key_env", "TOKEN"])
+    with pytest.raises(SystemExit):
+        pager_eval.parse_args(["--model", "m", "--out", str(tmp_path), "--n_test", "0"])
     with pytest.raises(SystemExit):
         pager_eval.parse_args(["--model", "m", "--out", str(tmp_path), "--splits", "train"])
 

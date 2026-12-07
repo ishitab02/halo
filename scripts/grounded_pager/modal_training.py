@@ -92,6 +92,22 @@ def sync_policies(environment_id: str, apply: bool) -> None:
     subprocess.run(command if apply else [*command, "--dry-run"], cwd=IMAGE_TREE, check=True)
 
 
+@app.function(image=image, volumes={VOLUME_ROOT: volume}, secrets=[HUB_SECRET], timeout=3600)
+def score(config: str, rows: str, output: str) -> str:
+    """Write the rewards of offline-GRPO rows from the config's reward terms; both paths are relative to the
+    volume. One White Circle request per completion per whitecircle term."""
+    command = ["python", "scripts/before_training/score_offline_grpo.py", config]
+    command += ["--input", f"{VOLUME_ROOT}/{rows}", "--output", f"{VOLUME_ROOT}/{output}", "--answer_field", "answer"]
+    done = subprocess.run(command, cwd=IMAGE_TREE, check=True, capture_output=True, text=True)
+    volume.commit()
+    return done.stdout[-4000:]
+
+
+@app.local_entrypoint()
+def score_rows(config: str, rows: str, output: str):
+    print(score.remote(config=config, rows=rows, output=output))
+
+
 @app.local_entrypoint()
 def whitecircle_policies(environment_id: str, apply: bool = False):
     sync_policies.remote(environment_id=environment_id, apply=apply)
