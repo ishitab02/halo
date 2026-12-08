@@ -647,7 +647,8 @@ def run_split_seed(
     for index, record in enumerate(records):
         item, view = open_investigation_from_record(record)
         opening = f"{view.opening()}\nTOOL CALLS ALLOWED: {call_budget}"
-        messages = [{"role": "system", "content": system_prompt}, {"role": "user", "content": opening}]
+        prompt = item.get("system_prompt", system_prompt)
+        messages = [{"role": "system", "content": prompt}, {"role": "user", "content": opening}]
         states.append(_EpisodeState(index=index, item=item, view=view, messages=messages))
 
     backend.begin_seed(seed)

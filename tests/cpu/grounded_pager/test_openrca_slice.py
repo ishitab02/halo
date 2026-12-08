@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.grounded_pager import injection_scan, investigation_eval_local, openrca_slice
+from scripts.grounded_pager import injection_scan, investigation_eval_local, openrca_slice, task
 
 
 def _write_csv(path: Path, fieldnames: list[str], rows: list[dict[str, str]]) -> None:
@@ -235,6 +235,60 @@ def test_the_openrca_split_and_its_rows_file_come_together(tmp_path: Path) -> No
         investigation_eval_local.parse_args(
             [*base, "--splits", "test", "--openrca_rows", str(tmp_path / "rows.jsonl")]
         )
+
+
+def test_the_overview_ranks_services_by_sharp_metric_moves_without_the_answer(tmp_path: Path) -> None:
+    """``web`` has more metrics crossing half their range than the root ``db``, so it leads the overview."""
+    sys_dir = tmp_path / "Bank"
+    _write_csv(
+        sys_dir / "record.csv",
+        ["timestamp", "component", "reason"],
+        [{"timestamp": "1700001700", "component": "db", "reason": "high CPU usage"}],
+    )
+    rows = []
+    for service, sharp in (("db", 1), ("web", 3), ("cache", 0)):
+        for kpi in range(4):
+            high = "100" if kpi < sharp else "55"
+            rows += [
+                {"timestamp": "1699990000", "cmdb_id": service, "kpi_name": f"kpi{kpi}", "value": "0"},
+                {"timestamp": "1699990100", "cmdb_id": service, "kpi_name": f"kpi{kpi}", "value": "100"},
+                {"timestamp": "1700001000", "cmdb_id": service, "kpi_name": f"kpi{kpi}", "value": "40"},
+                {"timestamp": "1700001500", "cmdb_id": service, "kpi_name": f"kpi{kpi}", "value": high},
+            ]
+    _write_csv(
+        sys_dir / "telemetry" / "2023_11_14" / "metric" / "m.csv", ["timestamp", "cmdb_id", "kpi_name", "value"], rows
+    )
+    (inc,) = openrca_slice.build_slice(sys_dir, window_seconds=900)
+    assert inc.overview == ("web 3 of 4", "db 1 of 4")
+    assert inc.opening().splitlines()[-1] == "METRICS THAT MOVED OVER HALF THEIR RANGE: web 3 of 4; db 1 of 4"
+    assert openrca_slice.OpenRCAIncident.from_row(json.loads(json.dumps(inc.to_row()))) == inc
+
+
+def test_rows_carry_the_systems_cause_names_in_their_own_prompt(tmp_path: Path) -> None:
+    sys_dir = _make_busy_fixture(tmp_path)
+    _write_csv(
+        sys_dir / "record.csv",
+        ["timestamp", "component", "reason"],
+        [
+            {"timestamp": "1700001700", "component": "db", "reason": "JVM Out of Memory (OOM) Heap"},
+            {"timestamp": "1700009000", "component": "db", "reason": "high disk I/O read usage"},
+        ],
+    )
+    (inc,) = openrca_slice.build_slice(sys_dir, window_seconds=900)
+    assert inc.faults == ("high_disk_i_o_read_usage", "jvm_out_of_memory_oom_heap")
+    row = inc.to_row()
+    assert row["answer"] == "db|jvm_out_of_memory_oom_heap"
+    assert "<fault> is one of: high_disk_i_o_read_usage, jvm_out_of_memory_oom_heap.\n" in row["system_prompt"]
+    assert not any(fault in row["system_prompt"] for fault in task.FAULTS)
+    rows_file = tmp_path / "rows.jsonl"
+    rows_file.write_text(json.dumps(row) + "\n", encoding="utf-8")
+    records, _ = investigation_eval_local.load_openrca_records(rows_file)
+    reply = "ROOT_CAUSE: \\boxed{db|jvm_out_of_memory_oom_heap}\nEVIDENCE: L001\nWHY: The line shows it."
+    (episode,) = investigation_eval_local.run_split_seed(
+        investigation_eval_local.MockAgentBackend("scripted", lambda *_: reply), records, split="openrca", seed=0
+    )
+    assert episode["messages"][0]["content"] == row["system_prompt"]
+    assert episode["info"]["pager_scores"]["exact_acc"] == 1.0
 
 
 if __name__ == "__main__":

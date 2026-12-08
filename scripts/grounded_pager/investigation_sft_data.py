@@ -11,17 +11,25 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from scripts.grounded_pager import injection_scan, investigation_teacher, rows, sft_data  # noqa: E402
+from scripts.grounded_pager import (  # noqa: E402
+    injection_scan,
+    investigation_teacher,
+    openrca_slice,
+    rows,
+    sft_data,
+)
 
 TEACHER_SOURCE = "teacher_investigation"
+OPENRCA_SOURCE = "openrca_investigation"
+OPENRCA_PROVENANCE_FIELDS = ("id", "split", "license", "window_start", "fault_family", "teacher")
 
 
 def teacher_pair(row: dict) -> rows.Pair:
-    """One kept teacher investigation, unchanged, and its provenance; raises unless it is a train row that carries
-    the tool schema and ends with the teacher's reply."""
+    """One kept investigation, unchanged, and its provenance; raises unless it is a row of a training split or an
+    OpenRCA trace, carries the tool schema and ends with the final reply."""
     where = f"teacher row {row.get('id')!r}"
     rows.validate_messages(row.get("messages"), where)
-    if row["split"] not in investigation_teacher.TEACHER_SPLITS:
+    if row["split"] not in (*investigation_teacher.TEACHER_SPLITS, openrca_slice.OPENRCA_SPLIT):
         raise ValueError(
             f"{where}: expected an incident of {investigation_teacher.TEACHER_SPLITS}, found {row['split']!r}"
         )
@@ -30,6 +38,9 @@ def teacher_pair(row: dict) -> rows.Pair:
     last = row["messages"][-1]
     if last["role"] != "assistant" or not last["content"].strip():
         raise ValueError(f"{where}: the investigation ends without the teacher's reply")
+    if row["split"] == openrca_slice.OPENRCA_SPLIT:
+        provenance = {name: row[name] for name in OPENRCA_PROVENANCE_FIELDS}
+        return row, {"source": OPENRCA_SOURCE, "origin": row["source"], **provenance}
     meta = {"source": TEACHER_SOURCE, **rows.provenance(row), "teacher": row["teacher"]}
     return row, {**meta, "sampling_seed": row["sampling_seed"]}
 

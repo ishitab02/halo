@@ -6,6 +6,7 @@ import argparse
 import csv
 import hashlib
 import json
+import re
 import sys
 from collections import defaultdict
 from collections.abc import Iterator
@@ -17,7 +18,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from scripts.grounded_pager import investigation, scoring  # noqa: E402
+from scripts.grounded_pager import investigation, scoring, task  # noqa: E402
 
 OPENRCA_REPO = "https://github.com/microsoft/OpenRCA"
 OPENRCA_LICENSE = "MIT (code) / CC-BY-SA-4.0 (telemetry)"
@@ -27,7 +28,18 @@ LOGS_PER_SERVICE = 8
 MAX_LOG_CHARS = 240
 # A metric whose whole range is under this share of its magnitude is float noise, not movement.
 MIN_RELATIVE_RANGE = 0.01
+# A metric that crossed more than this share of its whole range inside the window counts as a sharp move.
+SHARP_MOVE_SHARE = 0.5
+OVERVIEW_SERVICES = 5
 _ID_COLUMNS = frozenset({"timestamp", "time", "cmdb_id", "service", "tc"})
+
+
+def system_prompt(faults: tuple[str, ...]) -> str:
+    """The investigation prompt with the fault list replaced by ``faults``, the cause names of an OpenRCA system."""
+    own = ", ".join(task.FAULTS)
+    if own not in task.INVESTIGATION_PROMPT:
+        raise ValueError("task.INVESTIGATION_PROMPT no longer lists task.FAULTS as one comma-separated run")
+    return task.INVESTIGATION_PROMPT.replace(own, ", ".join(faults), 1)
 
 
 @dataclass(frozen=True)
@@ -51,6 +63,8 @@ class OpenRCAIncident:
     lines: tuple[OpenRCALine, ...]
     root_service: str
     fault_label: str
+    overview: tuple[str, ...] = ()
+    faults: tuple[str, ...] = ()
 
     @classmethod
     def from_row(cls, row: dict) -> "OpenRCAIncident":
@@ -60,6 +74,8 @@ class OpenRCAIncident:
             window_start=row["window_start"],
             window_end=row["window_end"],
             alert_service=row["alert_service"],
+            overview=tuple(row.get("overview", ())),
+            faults=tuple(row.get("faults", ())),
             services=tuple(row["services"]),
             edges=tuple((caller, callee) for caller, callee in row["edges"]),
             lines=tuple(OpenRCALine(**line) for line in row["lines"]),
@@ -72,6 +88,7 @@ class OpenRCAIncident:
             f'INCIDENT: alert "{self.alert_service} anomaly detected" fired at {self.window_end}\n'
             f"WINDOW: {self.window_start} to {self.window_end}\n"
             f"SERVICES: {', '.join(self.services)}"
+            + (f"\nMETRICS THAT MOVED OVER HALF THEIR RANGE: {'; '.join(self.overview)}" if self.overview else "")
         )
 
     def answer(self, query: str, service: str) -> str:
@@ -107,6 +124,9 @@ class OpenRCAIncident:
             "window_start": self.window_start,
             "window_end": self.window_end,
             "alert_service": self.alert_service,
+            "overview": list(self.overview),
+            "faults": list(self.faults),
+            "system_prompt": system_prompt(self.faults),
             "n_services": len(self.services),
             "n_lines": len(self.lines),
             "services": list(self.services),
@@ -144,7 +164,7 @@ def _normalize_service(raw: str) -> str:
 
 
 def _normalize_fault(raw: str) -> str:
-    cleaned = "".join(ch if ch.isalnum() or ch == "_" else "_" for ch in raw.strip().lower()).strip("_")
+    cleaned = re.sub(r"[^a-z0-9]+", "_", raw.strip().lower()).strip("_")
     return cleaned or "unknown_fault"
 
 
@@ -186,6 +206,10 @@ def _record_ts(record: dict[str, str], where: str) -> int:
     if not raw:
         raise ValueError(f"{where} has no timestamp")
     return _parse_ts(raw)
+
+
+def _record_fault(record: dict[str, str]) -> str:
+    return _normalize_fault(record.get("reason") or record.get("fault_type") or record.get("anomaly_type") or "fault")
 
 
 def _metric_points(row: dict[str, str]) -> Iterator[tuple[str, str, float]]:
@@ -243,9 +267,11 @@ def _collect_telemetry(
     return spread
 
 
-def _metric_lines(window: _Window, service: str, spread: dict[tuple[str, str], tuple[float, float]]) -> list[str]:
-    """The service's ``METRICS_PER_SERVICE`` metrics that moved most in the window, as a share of each metric's
-    whole range, each written as its first value and the value farthest from it."""
+def _metric_moves(
+    window: _Window, service: str, spread: dict[tuple[str, str], tuple[float, float]]
+) -> list[tuple[float, str, float, float]]:
+    """The service's metrics as ``(-share, name, first, extreme)``, largest move first: ``share`` is the distance
+    from the window's first value to the value farthest from it, over the metric's whole range."""
     ranked = []
     for (owner, name), series in window.metrics.items():
         low, high = spread[(owner, name)]
@@ -255,10 +281,21 @@ def _metric_lines(window: _Window, service: str, spread: dict[tuple[str, str], t
         first = series[0][1]
         extreme = max((value for _, value in series), key=lambda value: abs(value - first))
         ranked.append((-abs(extreme - first) / (high - low), name, first, extreme))
+    return sorted(ranked)
+
+
+def _metric_lines(moves: list[tuple[float, str, float, float]], service: str) -> list[str]:
     return [
         f"{service} {name} {_format_value(first)} -> {_format_value(extreme)}"
-        for _, name, first, extreme in sorted(ranked)[:METRICS_PER_SERVICE]
+        for _, name, first, extreme in moves[:METRICS_PER_SERVICE]
     ]
+
+
+def _overview(moves: dict[str, list[tuple[float, str, float, float]]]) -> tuple[str, ...]:
+    """The ``OVERVIEW_SERVICES`` services with the most sharp moves, each as ``<service> <sharp> of <metrics>``."""
+    sharp = {service: sum(-share > SHARP_MOVE_SHARE for share, *_ in ranked) for service, ranked in moves.items()}
+    top = sorted((service for service in sharp if sharp[service]), key=lambda service: (-sharp[service], service))
+    return tuple(f"{service} {sharp[service]} of {len(moves[service])}" for service in top[:OVERVIEW_SERVICES])
 
 
 def _log_lines(window: _Window, service: str) -> list[str]:
@@ -272,11 +309,12 @@ def _build_incident(
     record: dict[str, str],
     window: _Window,
     spread: dict[tuple[str, str], tuple[float, float]],
+    faults: tuple[str, ...],
 ) -> OpenRCAIncident | None:
     """The incident of one record, or ``None`` when its window holds no telemetry of the root service. Nothing shown
     to the model is chosen with the record's answer: every service gets the same line budget."""
     root = _normalize_service(record.get("component") or record.get("cmdb_id") or record.get("service") or "unknown")
-    fault = _normalize_fault(record.get("reason") or record.get("fault_type") or record.get("anomaly_type") or "fault")
+    fault = _record_fault(record)
     edges = window.edges()
     services = sorted(
         {service for service, _ in window.metrics} | set(window.logs) | {service for edge in edges for service in edge}
@@ -285,9 +323,10 @@ def _build_incident(
         return None
     callees = {callee for _, callee in edges}
     entries = sorted({caller for caller, _ in edges} - callees)
+    moves = {service: _metric_moves(window, service, spread) for service in services}
     numbered: list[OpenRCALine] = []
     for section, lines_of in (
-        ("METRICS", lambda name: _metric_lines(window, name, spread)),
+        ("METRICS", lambda name: _metric_lines(moves[name], name)),
         ("LOGS", lambda name: _log_lines(window, name)),
     ):
         for service in services:
@@ -305,6 +344,8 @@ def _build_incident(
         lines=tuple(numbered),
         root_service=root,
         fault_label=fault,
+        overview=_overview(moves),
+        faults=faults,
     )
 
 
@@ -321,9 +362,10 @@ def build_slice(data_dir: Path, limit: int = 20, window_seconds: int = 1800) -> 
     ]
     windows = {start: _Window(start, start + window_seconds) for start in starts}
     spread = _collect_telemetry(data_dir, windows, window_seconds)
+    faults = tuple(sorted({_record_fault(record) for record in records}))
     incidents = []
     for index, (record, start) in enumerate(zip(records, starts, strict=True)):
-        incident = _build_incident(data_dir.name, index, record, windows[start], spread)
+        incident = _build_incident(data_dir.name, index, record, windows[start], spread, faults)
         if incident is not None:
             incidents.append(incident)
     return incidents[:limit]

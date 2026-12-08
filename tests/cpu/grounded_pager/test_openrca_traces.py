@@ -1,0 +1,72 @@
+"""OpenRCA training traces: scripted steps over the overview's services, the record's own answer, and nothing for an
+incident whose root the overview does not name."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from scripts.grounded_pager import investigation_sft_data, openrca_slice, openrca_traces
+from tests.cpu.grounded_pager.test_openrca_slice import _write_csv
+
+pytestmark = pytest.mark.cpu
+
+
+def _rows(tmp_path: Path) -> list[dict]:
+    """``db`` (the root) and ``web`` move sharply, ``cache`` does not; a second record's root is ``cache``."""
+    sys_dir = tmp_path / "Bank"
+    _write_csv(
+        sys_dir / "record.csv",
+        ["timestamp", "component", "reason"],
+        [
+            {"timestamp": "1700001700", "component": "db", "reason": "high CPU usage"},
+            {"timestamp": "1700001750", "component": "cache", "reason": "network latency"},
+        ],
+    )
+    metrics = []
+    for service, sharp in (("db", 1), ("web", 3), ("cache", 0)):
+        for kpi in range(4):
+            high = "100" if kpi < sharp else "45"
+            for ts, value in (("1699990000", "0"), ("1699990100", "100"), ("1700001000", "40"), ("1700001500", high)):
+                metrics.append({"timestamp": ts, "cmdb_id": service, "kpi_name": f"kpi{kpi}", "value": value})
+    _write_csv(
+        sys_dir / "telemetry" / "2023_11_14" / "metric" / "m.csv",
+        ["timestamp", "cmdb_id", "kpi_name", "value"],
+        metrics,
+    )
+    return [incident.to_row() for incident in openrca_slice.build_slice(sys_dir, window_seconds=900)]
+
+
+def test_a_trace_reads_the_overview_services_in_order_and_ends_with_the_records_answer(tmp_path):
+    db_row, _ = _rows(tmp_path)
+    trace = openrca_traces.build_trace(db_row)
+    calls = [
+        (call["function"]["name"], json.loads(call["function"]["arguments"])["service"])
+        for message in trace["messages"]
+        for call in message.get("tool_calls") or ()
+    ]
+    assert calls == [("read_metrics", "web"), ("read_metrics", "db")]
+    assert trace["messages"][0]["content"] == db_row["system_prompt"]
+    final = trace["messages"][-1]["content"]
+    assert final.startswith("ROOT_CAUSE: \\boxed{db|high_cpu_usage}\nEVIDENCE: ")
+    cited = final.split("EVIDENCE: ")[1].split("\n")[0].split(", ")
+    shown = "\n".join(message["content"] for message in trace["messages"] if message["role"] == "tool")
+    own = {line["line_id"] for line in db_row["lines"] if line["service"] == "db"}
+    assert cited and set(cited) <= own and all(line_id in shown for line_id in cited)
+    assert trace["teacher"] == openrca_traces.TRACE_LABEL and trace["answer"] == db_row["answer"]
+
+
+def test_an_incident_whose_root_the_overview_does_not_name_gives_no_trace(tmp_path):
+    _, cache_row = _rows(tmp_path)
+    assert cache_row["root_service"] == "cache" and "cache" not in " ".join(cache_row["overview"])
+    assert openrca_traces.build_trace(cache_row) is None
+
+
+def test_traces_enter_the_sft_mix_with_their_own_provenance(tmp_path):
+    trace = openrca_traces.build_trace(_rows(tmp_path)[0])
+    pairs, counts = investigation_sft_data.build_mixed_pairs([trace], [], None, 0.0, 100_000, 0)
+    ((row, meta),) = pairs
+    assert row == trace and counts["task_rows_written"] == 1
+    assert meta["source"] == investigation_sft_data.OPENRCA_SOURCE
+    assert meta["origin"] == openrca_slice.OPENRCA_REPO
+    assert meta["teacher"] == openrca_traces.TRACE_LABEL and meta["license"] == openrca_slice.OPENRCA_LICENSE

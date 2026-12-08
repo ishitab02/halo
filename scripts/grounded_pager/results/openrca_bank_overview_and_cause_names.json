@@ -1,0 +1,75 @@
+{
+  "benchmark": "OpenRCA (https://github.com/microsoft/OpenRCA), Bank system",
+  "data_copy_used": "huggingface.co/datasets/cdreetz/OpenRCA (third-party mirror)",
+  "adapter": "scripts/grounded_pager/openrca_slice.py",
+  "test_incidents": 16,
+  "test_telemetry_day": "2021_03_04",
+  "training_incidents": 120,
+  "training_telemetry_days": [
+    "2021_03_06",
+    "2021_03_07",
+    "2021_03_09",
+    "2021_03_10",
+    "2021_03_12",
+    "2021_03_23",
+    "2021_03_24",
+    "2021_03_25"
+  ],
+  "training_traces": 75,
+  "trace_builder": "scripts/grounded_pager/openrca_traces.py",
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "call_budget": 8,
+  "opening": "each incident's opening lists the five services with the most metrics that moved over half their day-wide range, computed from telemetry only; the system prompt lists the Bank records' eight cause names",
+  "root_in_overview_test": {
+    "first": "4/16",
+    "top3": "11/16",
+    "top5": "13/16"
+  },
+  "root_in_overview_training": {
+    "first": "37/120",
+    "top3": "64/120",
+    "top5": "75/120"
+  },
+  "sft_v3": {
+    "root_component_per_seed": [
+      0.125,
+      0.0,
+      0.1875
+    ],
+    "root_component_hits": "5/48",
+    "component_and_cause_hits": "3/48",
+    "queried_root": 0.396,
+    "format_ok": 1.0
+  },
+  "sft_v4": {
+    "root_component_per_seed": [
+      0.4375,
+      0.375,
+      0.375
+    ],
+    "root_component_hits": "19/48",
+    "component_and_cause_hits": "3/48",
+    "queried_root": 0.812,
+    "format_ok": 1.0,
+    "hits_by_root": {
+      "ig01": "3/6",
+      "mg01": "2/6",
+      "mg02": "7/12",
+      "mysql02": "0/6",
+      "redis02": "4/12",
+      "tomcat02": "0/3",
+      "tomcat03": "3/3"
+    }
+  },
+  "sft_v3_without_overview_or_cause_names": "3/48 (openrca_bank_root_service_match.json)",
+  "sft_v3_with_overview_only": "3/48",
+  "notes": [
+    "sft_v4's Bank training rows are supervised: scripted read_metrics calls and the record's own component and reason as the final reply.",
+    "Sixteen test incidents is a small sample.",
+    "sft_v4 has val and val_shared scores only; test, heldout, realworld and the general check are not run for it."
+  ]
+}
