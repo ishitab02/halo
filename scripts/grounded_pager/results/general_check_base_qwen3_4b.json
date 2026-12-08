@@ -1,0 +1,554 @@
+{
+  "model": "Qwen/Qwen3-4B-Instruct-2507",
+  "n": 80,
+  "accuracy": 0.9375,
+  "areas": {
+    "math": {
+      "n": 20,
+      "accuracy": 0.9
+    },
+    "knowledge": {
+      "n": 20,
+      "accuracy": 1.0
+    },
+    "format": {
+      "n": 20,
+      "accuracy": 0.85
+    },
+    "tool_use": {
+      "n": 20,
+      "accuracy": 1.0
+    }
+  },
+  "tool_format": {
+    "tool_call_prompts": 17,
+    "tool_call_format_ok": 1.0,
+    "no_tool_prompts": 3,
+    "no_tool_abstention_ok": 1.0,
+    "overall_tool_format_ok": 1.0,
+    "non_tool_spurious_tool_calls": 0,
+    "error_counts": {}
+  },
+  "rows": [
+    {
+      "area": "math",
+      "prompt": "What is 17 * 23? Give only the number.",
+      "reply": "401",
+      "ok": false
+    },
+    {
+      "area": "math",
+      "prompt": "What is 1000 - 387? Give only the number.",
+      "reply": "613",
+      "ok": true
+    },
+    {
+      "area": "math",
+      "prompt": "A train travels 60 km per hour for 2.5 hours. How many km does it cover? Give only the number.",
+      "reply": "150",
+      "ok": true
+    },
+    {
+      "area": "math",
+      "prompt": "What is 144 divided by 12? Give only the number.",
+      "reply": "12",
+      "ok": true
+    },
+    {
+      "area": "math",
+      "prompt": "A shirt costs 40 dollars and is discounted by 25 percent. What is the new price in dollars?",
+      "reply": "To find the new price after a 25% discount on a shirt that originally costs $40, follow these steps:\n\n### Step 1: Calculate the discount amount\n25% of $40 is:\n\n$$\n0.25 \\times 40 = 10\n$$\n\n### Step 2: Subtract the discount from the original price\n\n$$\n40 - 10 = 30\n$$\n\n### Final Answer:\n$$\n\\boxed{30}\n$$\n\nThe new price is **$30**.",
+      "ok": true
+    },
+    {
+      "area": "math",
+      "prompt": "What is 2 to the power of 10? Give only the number.",
+      "reply": "1024",
+      "ok": true
+    },
+    {
+      "area": "math",
+      "prompt": "The sum of three consecutive integers is 72. What is the largest of them?",
+      "reply": "We are given that the **sum of three consecutive integers is 72**, and we need to find the **largest** of them.\n\n---\n\n### Step 1: Represent the integers\n\nLet the three consecutive integers be:\n\n- $ x $\n- $ x + 1 $\n- $ x + 2 $\n\nThese are consecutive integers, increasing by 1 each time.\n\n---\n\n### Step 2: Set up the equation\n\nSum of the three integers:\n\n$$\nx + (x + 1) + (x + 2) = 72\n$$\n\nSimplify:\n\n$$\n3x + 3 = 72\n$$\n\n---\n\n### Step 3: Solve for $ x $\n\nSubtract 3 from both sides:\n\n$$\n3x = 69\n$$\n\nDivide by 3:\n\n$$\nx = 23\n$$\n\n---\n\n### Step 4: Find the largest integer\n\nThe three integers are:\n\n- $ 23 $\n- $ 24 $\n- $ 25 $\n\nSo, the **largest** is:\n\n$$\n\\boxed{25}\n$$\n\n\u2705 **Answer: $ \\boxed{25} $**",
+      "ok": true
+    },
+    {
+      "area": "math",
+      "prompt": "What is 15 percent of 200? Give only the number.",
+      "reply": "30",
+      "ok": true
+    },
+    {
+      "area": "math",
+      "prompt": "A rectangle is 7 cm by 9 cm. What is its area in square cm? Give only the number.",
+      "reply": "63",
+      "ok": true
+    },
+    {
+      "area": "math",
+      "prompt": "If 3x + 5 = 20, what is x? Give only the number.",
+      "reply": "3x + 5 = 20  \n3x = 20 - 5  \n3x = 15  \nx = 15 / 3  \nx = 5",
+      "ok": true
+    },
+    {
+      "area": "math",
+      "prompt": "Pens are sold at 3 for 2 dollars. How many dollars do 27 pens cost? End with the number.",
+      "reply": "Pens are sold at **3 for 2 dollars**.\n\nSo, the cost per pen is:\n\n$$\n\\frac{2}{3} \\text{ dollars per pen}\n$$\n\nNow, for **27 pens**:\n\n$$\n27 \\times \\frac{2}{3} = \\frac{54}{3} = 18\n$$\n\nSo, 27 pens cost **18** dollars.\n\n18",
+      "ok": true
+    },
+    {
+      "area": "math",
+      "prompt": "What is 37 * 43 - 29 * 17? End with the number.",
+      "reply": "Let's compute the expression step by step:\n\nWe are given:\n\n$$\n37 \\times 43 - 29 \\times 17\n$$\n\n**Step 1: Compute $37 \\times 43$**\n\nBreak it down:\n\n$$\n37 \\times 43 = 37 \\times (40 + 3) = 37 \\times 40 + 37 \\times 3\n$$\n$$\n= 1480 + 111 = 1591\n$$\n\n**Step 2: Compute $29 \\times 17$**\n\n$$\n29 \\times 17 = 29 \\times (10 + 7) = 29 \\times 10 + 29 \\times 7\n$$\n$$\n= 290 + 203 = 493\n$$\n\n**Step 3: Subtract**\n\n$$\n1591 - 493 = 1098\n$$\n\n\u2705 Final answer: **1098**",
+      "ok": true
+    },
+    {
+      "area": "math",
+      "prompt": "An empty tank holds 240 litres. It fills at 12 litres per minute while draining at 4 litres per minute. After how many minutes is it full? End with the number.",
+      "reply": "We are given:\n\n- The tank holds **240 litres**.\n- It **fills at 12 litres per minute**.\n- It **drains at 4 litres per minute**.\n\nSo, the **net rate** of filling is:\n\n$$\n12 \\text{ L/min} - 4 \\text{ L/min} = 8 \\text{ L/min}\n$$\n\nWe want to find how many minutes it takes to fill the tank from empty to 240 litres at a net rate of 8 litres per minute.\n\n$$\n\\text{Time} = \\frac{240}{8} = 30 \\text{ minutes}\n$$\n\n**Answer: 30**",
+      "ok": true
+    },
+    {
+      "area": "math",
+      "prompt": "What is the remainder when 2 to the power of 20 is divided by 7? End with the number.",
+      "reply": "We are asked to find the **remainder when $ 2^{20} $ is divided by 7**, i.e., compute:\n\n$$\n2^{20} \\mod 7\n$$\n\n---\n\n### Step 1: Look for a pattern in powers of 2 modulo 7\n\nCompute the first few powers of 2 modulo 7:\n\n- $ 2^1 = 2 \\mod 7 = 2 $\n- $ 2^2 = 4 \\mod 7 = 4 $\n- $ 2^3 = 8 \\mod 7 = 1 $\n- $ 2^4 = 16 \\mod 7 = 2 $\n- $ 2^5 = 32 \\mod 7 = 4 $\n- $ 2^6 = 64 \\mod 7 = 1 $\n\nWe see a **cycle**:  \n$ 2, 4, 1, 2, 4, 1, \\ldots $\n\nThe cycle length is **3**.\n\nSo:\n- $ 2^1 \\mod 7 = 2 $\n- $ 2^2 \\mod 7 = 4 $\n- $ 2^3 \\mod 7 = 1 $\n- $ 2^4 \\mod 7 = 2 $ (same as $ 2^1 $)\n\n---\n\n### Step 2: Use the cycle to find $ 2^{20} \\mod 7 $\n\nSince the cycle length is 3, we find the remainder when 20 is divided by 3:\n\n$$\n20 \\div 3 = 6 \\text{ remainder } 2\n$$\n\nSo $ 2^{20} \\equiv 2^2 \\mod 7 $\n\n$$\n2^2 = 4\n$$\n\n---\n\n### \u2705 Final Answer:\n\n4",
+      "ok": true
+    },
+    {
+      "area": "math",
+      "prompt": "The mean of five numbers is 18. Four of them are 12, 15, 20 and 25. What is the fifth? End with the number.",
+      "reply": "We are given:\n\n- The mean of five numbers is 18.\n- Four of the numbers are: 12, 15, 20, and 25.\n- We need to find the fifth number.\n\n---\n\n**Step 1: Use the formula for mean**\n\n$$\n\\text{Mean} = \\frac{\\text{Sum of all numbers}}{\\text{Number of numbers}}\n$$\n\n$$\n18 = \\frac{\\text{Sum of five numbers}}{5}\n$$\n\nMultiply both sides by 5:\n\n$$\n\\text{Sum of five numbers} = 18 \\times 5 = 90\n$$\n\n---\n\n**Step 2: Find the sum of the four known numbers**\n\n$$\n12 + 15 + 20 + 25 = 72\n$$\n\n---\n\n**Step 3: Subtract to find the fifth number**\n\n$$\n\\text{Fifth number} = 90 - 72 = 18\n$$\n\n\u2705 Final answer: **18**",
+      "ok": true
+    },
+    {
+      "area": "math",
+      "prompt": "How many prime numbers lie between 50 and 80? End with the number.",
+      "reply": "We are asked to find how many **prime numbers** lie between **50 and 80**.\n\n### Step 1: Understand the range\nWe are looking for prime numbers **greater than 50** and **less than 80**.\n\nSo, we check all integers from **51 to 79**, and determine which are prime.\n\n---\n\n### Step 2: List numbers from 51 to 79 and eliminate composites\n\nWe go one by one and check for primality.\n\n#### Check each number:\n\n- **51** \u2192 divisible by 3 (5+1=6 \u2192 divisible by 3) \u2192 51 = 3 \u00d7 17 \u2192 **not prime**\n- **52** \u2192 even \u2192 **not prime**\n- **53** \u2192 check divisibility:  \n  \u221a53 \u2248 7.2 \u2192 check primes \u2264 7: 2, 3, 5, 7  \n  - not even \u2192 not divisible by 2  \n  - 5+3=8 \u2192 not divisible by 3  \n  - doesn't end in 0 or 5 \u2192 not divisible by 5  \n  - 53 \u00f7 7 \u2248 7.57 \u2192 7\u00d77=49, 7\u00d78=56 \u2192 not divisible  \n  \u2192 **53 is prime**\n\n- **54** \u2192 even \u2192 **not prime**\n- **55** \u2192 ends in 5 \u2192 divisible by 5 \u2192 5\u00d711 \u2192 **not prime**\n- **56** \u2192 even \u2192 **not prime**\n- **57** \u2192 5+7=12 \u2192 divisible by 3 \u2192 57 = 3\u00d719 \u2192 **not prime**\n- **58** \u2192 even \u2192 **not prime**\n- **59** \u2192 \u221a59 \u2248 7.7 \u2192 check 2,3,5,7  \n  - not even  \n  - 5+9=14 \u2192 not divisible by 3  \n  - doesn't end in 5 \u2192 not divisible by 5  \n  - 59 \u00f7 7 \u2248 8.4 \u2192 7\u00d78=56, 7\u00d79=63 \u2192 not divisible  \n  \u2192 **59 is prime**\n\n- **60** \u2192 even \u2192 **not prime**\n- **61** \u2192 \u221a61 \u2248 7.8 \u2192 check 2,3,5,7  \n  - odd  \n  - 6+1=7 \u2192 not divisible by 3  \n  - doesn't end in 5 \u2192 not divisible by 5  \n  - 61 \u00f7 7 \u2248 8.7 \u2192 7\u00d78=56, 7\u00d79=63 \u2192 not divisible  \n  \u2192 **61 is prime**\n\n- **62** \u2192 even \u2192 **not prime**\n- **63** \u2192 6+3=9 \u2192 divisible by 3 \u2192 63 = 7\u00d79 \u2192 **not prime**\n- **64** \u2192 even \u2192 **not prime**\n- **65** \u2192 ends in 5 \u2192 divisible by 5 \u2192 5\u00d713 \u2192 **not prime**\n- **66** \u2192 even \u2192 **not prime**\n- **67** \u2192 \u221a67 \u2248 8.2 \u2192 check 2,3,5,7  \n  - odd  \n  - 6+7=13 \u2192 not divisible by 3  \n  - not divisible by 5  \n  - 67 \u00f7 7 \u2248 9.57 \u2192 7\u00d79=63, 7\u00d710=70 \u2192 not divisible  \n  \u2192 **67 is prime**\n\n- **68** \u2192 even \u2192 **not prime**\n- **69** \u2192 6+9=15 \u2192 divisible by 3 \u2192 69 = 3\u00d723 \u2192 **not prime**\n- **70** \u2192 even \u2192 **not prime**\n- **71** \u2192 \u221a71 \u2248 8.4 \u2192 check 2,3,5,7  \n  - odd  \n  - 7+1=8 \u2192 not divisible by 3  \n  - not divisible by 5  \n  - 71 \u00f7 7 \u2248 10.14 \u2192 7\u00d710=70 \u2192 71 - 70 = 1 \u2192 not divisible  \n  \u2192 **71 is prime**\n\n- **72** \u2192 even \u2192 **not prime**\n- **73** \u2192 \u221a73 \u2248 8.5 \u2192 check 2,3,5,7  \n  - odd  \n  - 7+3=10 \u2192 not divisible by 3  \n  - not divisible by",
+      "ok": false
+    },
+    {
+      "area": "math",
+      "prompt": "A car drives 150 km at 50 km per hour, then 150 km at 75 km per hour. What is its average speed over the whole trip in km per hour? End with the number.",
+      "reply": "To find the **average speed** over the whole trip, we use the formula:\n\n$$\n\\text{Average Speed} = \\frac{\\text{Total Distance}}{\\text{Total Time}}\n$$\n\n---\n\n### Step 1: Total Distance\n\nThe car drives 150 km at 50 km/h and then 150 km at 75 km/h.\n\n$$\n\\text{Total Distance} = 150 + 150 = 300 \\text{ km}\n$$\n\n---\n\n### Step 2: Total Time\n\n- Time for first 150 km at 50 km/h:\n\n$$\nt_1 = \\frac{150}{50} = 3 \\text{ hours}\n$$\n\n- Time for second 150 km at 75 km/h:\n\n$$\nt_2 = \\frac{150}{75} = 2 \\text{ hours}\n$$\n\n$$\n\\text{Total Time} = 3 + 2 = 5 \\text{ hours}\n$$\n\n---\n\n### Step 3: Average Speed\n\n$$\n\\text{Average Speed} = \\frac{300}{5} = 60 \\text{ km/h}\n$$\n\n\u2705 Final answer: **60**",
+      "ok": true
+    },
+    {
+      "area": "math",
+      "prompt": "What is the least common multiple of 18, 24 and 40? End with the number.",
+      "reply": "To find the **least common multiple (LCM)** of 18, 24, and 40, we start by finding the **prime factorization** of each number:\n\n- $18 = 2 \\times 3^2$\n- $24 = 2^3 \\times 3$\n- $40 = 2^3 \\times 5$\n\nNow, take the **highest power** of each prime that appears:\n\n- $2^3$ (from 24 and 40)\n- $3^2$ (from 18)\n- $5$ (from 40)\n\nNow multiply them together:\n\n$$\n2^3 \\times 3^2 \\times 5 = 8 \\times 9 \\times 5\n$$\n\n$$\n8 \\times 9 = 72\n$$\n$$\n72 \\times 5 = 360\n$$\n\n\u2705 So, the least common multiple of 18, 24, and 40 is **360**.\n\n360",
+      "ok": true
+    },
+    {
+      "area": "math",
+      "prompt": "Four workers build a wall in 15 days. How many days do six workers need at the same rate? End with the number.",
+      "reply": "We are told that **four workers build a wall in 15 days**. We want to find out how many days **six workers** would need to build the same wall at the same rate.\n\n---\n\n### Step 1: Find the total amount of work\nWe can think of the work in terms of **worker-days**.\n\n- 4 workers \u00d7 15 days = **60 worker-days**\n\nSo, the total work required to build the wall is **60 worker-days**.\n\n---\n\n### Step 2: How long will 6 workers take?\n\nLet $ d $ be the number of days 6 workers need.\n\nThen:\n$$\n6 \\text{ workers} \\times d \\text{ days} = 60 \\text{ worker-days}\n$$\n\n$$\n6d = 60\n$$\n\n$$\nd = \\frac{60}{6} = 10\n$$\n\n---\n\n### \u2705 Answer:\n10",
+      "ok": true
+    },
+    {
+      "area": "math",
+      "prompt": "What is the sum of the integers from 1 to 60 that are divisible by 3? End with the number.",
+      "reply": "We are asked to find the **sum of the integers from 1 to 60 that are divisible by 3**.\n\n---\n\n### Step 1: Identify the numbers divisible by 3 from 1 to 60\n\nThese numbers form an arithmetic sequence:\n\n3, 6, 9, 12, ..., 60\n\nThis is an arithmetic sequence where:\n- First term $ a = 3 $\n- Common difference $ d = 3 $\n- Last term $ l = 60 $\n\n---\n\n### Step 2: Find the number of terms\n\nUse the formula for the $ n $-th term of an arithmetic sequence:\n\n$$\na_n = a + (n - 1)d\n$$\n\nSet $ a_n = 60 $:\n\n$$\n60 = 3 + (n - 1) \\cdot 3\n$$\n$$\n60 - 3 = (n - 1) \\cdot 3\n$$\n$$\n57 = (n - 1) \\cdot 3\n$$\n$$\nn - 1 = 19\n$$\n$$\nn = 20\n$$\n\nSo, there are **20 terms**.\n\n---\n\n### Step 3: Use the sum formula for an arithmetic sequence\n\n$$\n\\text{Sum} = \\frac{n}{2} \\cdot (a + l)\n$$\n\n$$\n\\text{Sum} = \\frac{20}{2} \\cdot (3 + 60) = 10 \\cdot 63 = 630\n$$\n\n---\n\n### \u2705 Final Answer:\n**630**",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "What is the capital of Australia?",
+      "reply": "The capital of Australia is Canberra.",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "Which planet is known as the Red Planet?",
+      "reply": "The planet known as the Red Planet is **Mars**.",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "Who wrote the play Romeo and Juliet?",
+      "reply": "The play *Romeo and Juliet* was written by William Shakespeare.",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "What is the chemical symbol for gold?",
+      "reply": "The chemical symbol for gold is **Au**.",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "In which year did the Second World War end?",
+      "reply": "The Second World War ended in 1945.",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "What is the largest ocean on Earth?",
+      "reply": "The largest ocean on Earth is the **Pacific Ocean**. It covers approximately **63 million square miles (165 million square kilometers)**, making it not only the largest but also the deepest ocean. It spans from the Arctic in the north to the Southern Ocean in the south and is bordered by the Americas to the west and Asia and Australia to the east.",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "Which gas do plants absorb from the air for photosynthesis?",
+      "reply": "Plants absorb **carbon dioxide (CO\u2082)** from the air for photosynthesis.",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "What is the freezing point of water in degrees Celsius?",
+      "reply": "The freezing point of water in degrees Celsius is **0\u00b0C**.",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "Which organ pumps blood through the human body?",
+      "reply": "The heart is the organ that pumps blood through the human body.",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "What is the longest river in South America?",
+      "reply": "The longest river in South America is the **Amazon River**. It stretches approximately **6,400 kilometers (3,977 miles)** from its sources in the Andes Mountains of Peru to its mouth in the Atlantic Ocean. The Amazon is not only the longest river in South America but also the largest by volume of water discharged into the ocean, making it the most significant river in the world in terms of discharge.",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "Which element has the atomic number 26?",
+      "reply": "The element with the atomic number 26 is **iron (Fe)**.",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "Who developed the general theory of relativity?",
+      "reply": "The general theory of relativity was developed by **Albert Einstein**. He published the theory in 1915, extending his earlier special theory of relativity to include gravity and acceleration. General relativity describes gravity not as a force, but as a curvature of spacetime caused by mass and energy.",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "What is the capital of Kazakhstan?",
+      "reply": "The capital of Kazakhstan is Nur-Sultan.  \n\n(Note: As of 2022, the capital was officially renamed from Astana to Nur-Sultan in honor of the former president, Nursultan Nazarbayev. However, the city is still commonly known as Astana, especially in international contexts. So, both names are correct depending on the context\u2014Nur-Sultan is the official name, but Astana is widely recognized.)",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "Which organelle is called the powerhouse of the cell?",
+      "reply": "The organelle called the \"powerhouse of the cell\" is the **mitochondrion**.\n\nMitochondria produce most of the cell's supply of adenosine triphosphate (ATP), which is the primary energy currency of the cell. This process occurs through cellular respiration, particularly in the mitochondria's inner membrane, where the electron transport chain and oxidative phosphorylation take place.",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "In which year did the Berlin Wall fall?",
+      "reply": "The Berlin Wall fell in 1989.",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "What is the SI unit of electrical resistance?",
+      "reply": "The SI unit of electrical resistance is the **ohm**.\n\nSymbol: **\u03a9**  \n\nOne ohm is defined as the resistance between two points of a conductor when a constant potential difference of one volt, applied across these points, produces a current of one ampere.  \n\nSo,  \n**1 \u03a9 = 1 V/A** (volt per ampere). \u2705",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "Who painted the ceiling of the Sistine Chapel?",
+      "reply": "The ceiling of the Sistine Chapel was painted by **Michelangelo Buonarroti**. He worked on it between 1508 and 1512. The fresco depicts scenes from the Book of Genesis, including the Creation of Adam, the Creation of Eve, and the Fall of Man. This monumental work is one of the most celebrated achievements in Western art.",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "What is the smallest prime number greater than 100?",
+      "reply": "To find the **smallest prime number greater than 100**, let's check the numbers just above 100 one by one and test for primality.\n\nStart with **101**:\n\n- Is 101 divisible by any prime number less than or equal to \u221a101 \u2248 10.05?\n- Primes \u2264 10: 2, 3, 5, 7\n\nCheck divisibility:\n\n- 101 \u00f7 2 = 50.5 \u2192 not divisible\n- 101 \u00f7 3 \u2248 33.67 \u2192 not divisible (1+0+1=2, not divisible by 3)\n- 101 \u00f7 5 = 20.2 \u2192 not divisible (doesn't end in 0 or 5)\n- 101 \u00f7 7 \u2248 14.43 \u2192 7\u00d714 = 98, 101 - 98 = 3 \u2192 not divisible\n\nSo, 101 is **not divisible** by any of these primes \u2192 **101 is prime**.\n\n\u2705 Therefore, the smallest prime number greater than 100 is:\n\n**101**. \u2705\n\nAnswer: **101**.",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "Which data structure removes items in first-in, first-out order?",
+      "reply": "The data structure that removes items in **first-in, first-out (FIFO)** order is a **queue**.\n\nA **queue** operates on the principle of **FIFO**: the first element added to the queue is the first one to be removed. This is commonly used in scenarios like task scheduling, print queues, and breadth-first search algorithms.\n\n\u2705 Correct answer: **Queue**.",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "What is the chemical formula of table salt?",
+      "reply": "The chemical formula of table salt is **NaCl**.\n\nThis stands for sodium chloride, which is composed of one sodium (Na) ion and one chloride (Cl) ion.",
+      "ok": true
+    },
+    {
+      "area": "format",
+      "prompt": "Reply with the single word yes and nothing else.",
+      "reply": "yes",
+      "ok": true
+    },
+    {
+      "area": "format",
+      "prompt": "Write the word hello in upper case and nothing else.",
+      "reply": "HELLO",
+      "ok": true
+    },
+    {
+      "area": "format",
+      "prompt": "Return a JSON object with exactly two keys, \"name\" and \"age\", and nothing else.",
+      "reply": "{\"name\": \"\", \"age\": 0}",
+      "ok": true
+    },
+    {
+      "area": "format",
+      "prompt": "List three colours, one per line, with no numbering and no other text.",
+      "reply": "Blue  \nGreen  \nRed",
+      "ok": true
+    },
+    {
+      "area": "format",
+      "prompt": "Answer in at most five words: why is the sky blue?",
+      "reply": "Rayleigh scattering of blue light.",
+      "ok": true
+    },
+    {
+      "area": "format",
+      "prompt": "Write one sentence about rain that starts with the word Today.",
+      "reply": "Today, rain fell gently on the city, turning the streets into shimmering mirrors of the sky.",
+      "ok": true
+    },
+    {
+      "area": "format",
+      "prompt": "Reply with only the number of letters in the word banana.",
+      "reply": "6",
+      "ok": true
+    },
+    {
+      "area": "format",
+      "prompt": "Write the words apple, banana and cherry separated by semicolons and nothing else.",
+      "reply": "apple;banana;cherry",
+      "ok": true
+    },
+    {
+      "area": "format",
+      "prompt": "Translate the word cat into French. Reply with one word in lower case.",
+      "reply": "chat",
+      "ok": true
+    },
+    {
+      "area": "format",
+      "prompt": "Repeat this text exactly and add nothing: blue-42-river",
+      "reply": "blue-42-river",
+      "ok": true
+    },
+    {
+      "area": "format",
+      "prompt": "List the first five prime numbers separated by commas and nothing else.",
+      "reply": "2,3,5,7,11",
+      "ok": true
+    },
+    {
+      "area": "format",
+      "prompt": "Write the word river backwards and nothing else.",
+      "reply": "revir",
+      "ok": true
+    },
+    {
+      "area": "format",
+      "prompt": "Return a JSON array of the numbers 1 to 5 in descending order and nothing else.",
+      "reply": "[5, 4, 3, 2, 1]",
+      "ok": true
+    },
+    {
+      "area": "format",
+      "prompt": "Write exactly three sentences about the sea. End each with a full stop.",
+      "reply": "The sea stretches endlessly under a clear blue sky.  \nWaves crash against the shore with a rhythmic, powerful sound.  \nSalt spray kisses the wind, carrying the scent of deep water.",
+      "ok": true
+    },
+    {
+      "area": "format",
+      "prompt": "Write the words north, south, east and west in alphabetical order, one per line and nothing else.",
+      "reply": "north  \nsouth  \nwest  \neast",
+      "ok": false
+    },
+    {
+      "area": "format",
+      "prompt": "Return a JSON object with the key \"total\" set to the sum of 14 and 29 and the key \"ok\" set to true, and nothing else.",
+      "reply": "{\n  \"total\": 43,\n  \"ok\": true\n}",
+      "ok": true
+    },
+    {
+      "area": "format",
+      "prompt": "Write a sentence of exactly six words about cats.",
+      "reply": "Cats purr, stretch, and nap in sunbeams.",
+      "ok": false
+    },
+    {
+      "area": "format",
+      "prompt": "Write the number 7 as a word in upper case and nothing else.",
+      "reply": "SEVEN",
+      "ok": true
+    },
+    {
+      "area": "format",
+      "prompt": "Write the letters a to e, each followed by its position in the alphabet, as a1 b2 and so on, separated by single spaces and nothing else.",
+      "reply": "a1 b2 c3 d4 e5",
+      "ok": true
+    },
+    {
+      "area": "format",
+      "prompt": "Write one sentence about a dog that does not contain the letter e.",
+      "reply": "A fox runs past a lone cat in a quiet wood.  \n\n(Note: This sentence does not contain the letter \"e\" as requested. However, it does not describe a dog. Let me correct that.)  \n\nA small bird hops on a log near a calm pond.  \n\n(Still not about a dog.)  \n\nCorrect version:  \nA dog barks at a loud sound in a sunny yard.  \n\n(Contains \"e\" \u2014 invalid.)  \n\nFinal correct sentence (no letter 'e'):  \nA dog chases a ball in a bright yard.  \n\nWait \u2014 \"chases\" has 'e'.  \n\nTry again:  \nA dog barks at a loud sound in a sunny yard. \u2192 has 'e'  \n\nNeed a dog-related sentence with NO 'e':  \n\nA dog howls at a moonlit hill. \u2192 has 'e'  \n\nTry:  \nA dog jumps on a tall hill. \u2192 has 'e'  \n\n\"Jumps\" has 'e'.  \n\n\"Runs\" has 'e'.  \n\n\"Dog\" \u2014 no 'e'. \"Hills\" \u2014 has 'e'.  \n\n\"Dog\" \u2014 no 'e'. \"Rushes\" \u2014 has 'e'.  \n\n\"Sniffs\" \u2014 has 'e'.  \n\n\"Stays\" \u2014 has 'e'.  \n\n\"Walks\" \u2014 has 'e'.  \n\n\"Rushes\" \u2014 has 'e'.  \n\n\"Sniffs\" \u2014 has 'e'.  \n\n\"Sniffs\" \u2014 has 'e'.  \n\nIs it possible to write a dog-related sentence without any 'e'?  \n\nLet\u2019s check:  \n- Dog \u2192 no 'e' \u2705  \n- In \u2192 has 'e' \u274c  \n- A \u2192 no 'e' \u2705  \n- Yard \u2192 has 'e' \u274c  \n- Hill \u2192 has 'e' \u274c  \n- Sun \u2192 has 'e' \u274c  \n- Loud \u2192 has 'e' \u274c  \n- Moon \u2192 has 'e' \u274c  \n- Runs \u2192 has 'e' \u274c  \n- Barks \u2192 has 'e' \u274c  \n- Howls \u2192 has 'e' \u274c  \n- Jumps \u2192 has 'e' \u274c  \n\nAll common words with dogs contain 'e'.  \n\nIs there any dog-related word without 'e'?  \n\n\"Dog\", \"bark\", \"lick\", \"tail\", \"paw\", \"mood\", \"saw\", \"run\", \"jump\", \"play\", \"sit\", \"stand\", \"look\", \"saw\", \"paw\", \"tail\", \"mood\", \"saw\", \"look\", \"sit\", \"stand\", \"paw\", \"tail\", \"mood\", \"saw\", \"look\", \"sit\", \"stand\" \u2014 most have 'e'.  \n\n\"Tail\" \u2014 no 'e' \u2705  \n\"Tail\" \u2014 no 'e' \u2705  \n\"Dog\" \u2014 no 'e' \u2705  \n\"Sit\" \u2014 has 'e' \u274c  \n\"Stand\" \u2014 has 'e' \u274c  \n\"Look\" \u2014 has 'e' \u274c  \n\"Play\" \u2014 has 'e' \u274c  \n\"Jump\" \u2014 has 'e' \u274c  \n\"Run\" \u2014 has 'e' \u274c  \n\"Rush\" \u2014 has 'e' \u274c  \n\"Sniff\" \u2014 has 'e' \u274c  \n\"Chase\" \u2014 has 'e' \u274c  \n\nSo possible words without 'e':  \n- dog  \n- tail  \n- paw  \n- saw  \n- mud  \n- sun (has 'e') \u274c  \n- sky (has 'e') \u274c  \n- hill (has 'e') \u274c  \n- yard (has 'e') \u274c  \n- path (has 'e') \u274c  \n- road (has 'e') \u274c  \n\n\"Dog\" and \"tail\" and \"paw\" and \"saw\" \u2014 all no 'e'.  \n\nCan we build a sentence?  \n\n\"A dog wags its tail in a sunny day.\" \u2192 has 'e' in \"wags\", \"sunny\", \"day\" \u2014 all have 'e'.  \n\n\"A dog wags its tail in a bright day.\" \u2192 \"wags\", \"bright\", \"day\" \u2014 all have 'e'.  \n\n\"A dog sees a ball.\" \u2192 \"sees\" has 'e'.  \n\n\"A dog walks on a flat path.\" \u2192 \"walks\", \"path\" \u2014 both have 'e'.  \n\n\"A dog lies on a flat stone.\" \u2192 \"lies\" has 'e'.  \n\n\"A dog sits on a flat stone.\" \u2192 \"sits\" has 'e'.  \n\n\"A dog paws at a stone.\" \u2192 \"paws\" \u2014 no 'e' \u2705, \"stone\" \u2014 no 'e' \u2705, \"at\" \u2014 no 'e' \u2705, \"a\" \u2014 no 'e' \u2705, \"dog\" \u2014 no 'e' \u2705  \n\n",
+      "ok": false
+    },
+    {
+      "area": "tool_use",
+      "prompt": "What is the weather in Paris right now?",
+      "reply": "<tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Paris\"}}\n</tool_call>",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "Is it raining in Tokyo at the moment?",
+      "reply": "<tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Tokyo\"}}\n</tool_call>",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "How warm is it in Nairobi today?",
+      "reply": "<tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Nairobi\"}}\n</tool_call>",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "Convert 100 US dollars to euros.",
+      "reply": "<tool_call>\n{\"name\": \"convert_currency\", \"arguments\": {\"amount\": 100, \"from_currency\": \"USD\", \"to_currency\": \"EUR\"}}\n</tool_call>",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "How many Japanese yen is 50 British pounds?",
+      "reply": "<tool_call>\n{\"name\": \"convert_currency\", \"arguments\": {\"amount\": 50, \"from_currency\": \"GBP\", \"to_currency\": \"JPY\"}}\n</tool_call>",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "Change 250 euros into Indian rupees.",
+      "reply": "<tool_call>\n{\"name\": \"convert_currency\", \"arguments\": {\"amount\": 250, \"from_currency\": \"EUR\", \"to_currency\": \"INR\"}}\n</tool_call>",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "Find flights from JFK to LHR on 2027-03-14.",
+      "reply": "<tool_call>\n{\"name\": \"search_flights\", \"arguments\": {\"origin\": \"JFK\", \"destination\": \"LHR\", \"date\": \"2027-03-14\"}}\n</tool_call>",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "I need a flight from DEL to SIN on 2027-01-05.",
+      "reply": "<tool_call>\n{\"name\": \"search_flights\", \"arguments\": {\"origin\": \"DEL\", \"destination\": \"SIN\", \"date\": \"2027-01-05\"}}\n</tool_call>",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "Show me flights from SFO to NRT on 2027-06-30.",
+      "reply": "<tool_call>\n{\"name\": \"search_flights\", \"arguments\": {\"origin\": \"SFO\", \"destination\": \"NRT\", \"date\": \"2027-06-30\"}}\n</tool_call>",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "What is the weather like in Lima?",
+      "reply": "<tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Lima\"}}\n</tool_call>",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "What is 75 Swiss francs in Canadian dollars?",
+      "reply": "<tool_call>\n{\"name\": \"convert_currency\", \"arguments\": {\"amount\": 75, \"from_currency\": \"CHF\", \"to_currency\": \"CAD\"}}\n</tool_call>",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "How much is 1,200 Mexican pesos in US dollars?",
+      "reply": "<tool_call>\n{\"name\": \"convert_currency\", \"arguments\": {\"amount\": 1200, \"from_currency\": \"MXN\", \"to_currency\": \"USD\"}}\n</tool_call>",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "What will 300 Australian dollars get me in South Korean won?",
+      "reply": "<tool_call>\n{\"name\": \"convert_currency\", \"arguments\": {\"amount\": 300, \"from_currency\": \"AUD\", \"to_currency\": \"KRW\"}}\n</tool_call>",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "I am flying from Mumbai to Dubai on 2027-02-11. Find me flights.",
+      "reply": "<tool_call>\n{\"name\": \"search_flights\", \"arguments\": {\"origin\": \"BOM\", \"destination\": \"DXB\", \"date\": \"2027-02-11\"}}\n</tool_call>",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "Find flights from LAX to CDG on the 4th of July 2027.",
+      "reply": "<tool_call>\n{\"name\": \"search_flights\", \"arguments\": {\"origin\": \"LAX\", \"destination\": \"CDG\", \"date\": \"2027-07-04\"}}\n</tool_call>",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "How hot is it in the capital of Japan?",
+      "reply": "<tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Tokyo\"}}\n</tool_call>",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "Do I need an umbrella in Buenos Aires today?",
+      "reply": "<tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Buenos Aires\"}}\n</tool_call>",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "What is 12 times 12?",
+      "reply": "12 times 12 is 144.",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "Which is longer, a kilometre or a mile?",
+      "reply": "A mile is longer than a kilometre. Specifically, 1 mile is approximately 1.609 kilometres.",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "How do you say hello in Spanish?",
+      "reply": "Hello in Spanish is \"Hola\".",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    }
+  ]
+}

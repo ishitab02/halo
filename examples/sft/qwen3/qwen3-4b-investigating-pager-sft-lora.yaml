@@ -2,7 +2,7 @@
 # is grounded-correct and well formatted, plus a seeded 15% slice of general chat to hold general ability. Both live in
 # one file: Halo refuses to concatenate a tool-call `messages` column with a plain chat one, since their types differ.
 # Investigation rows: {"messages": [system, user, assistant tool_calls, tool, ..., assistant reply], "tools": [...]};
-# the loss covers the assistant turns only, never the tool replies. Built by scripts/grounded_pager/investigation_teacher.py.
+# the loss covers the assistant turns only, never the tool replies. Built by investigation_teacher.py, then mixed by investigation_sft_data.py (scripts/grounded_pager/).
 # Launch: modal run scripts/grounded_pager/modal_training.py::main --method sft --config <this config> --run-name <name>
 # See agent-docs/training-methods/sft.md and agent-docs/data/dataset-formats.md.
 
@@ -31,15 +31,15 @@ lora_target_modules:
 - down_proj
 
 # --- Training ---
-per_device_train_batch_size: 4
+per_device_train_batch_size: 2
 per_device_eval_batch_size: 4
-num_train_epochs: 2.0
-gradient_accumulation_steps: 4
+num_train_epochs: 3.0
+gradient_accumulation_steps: 2
 gradient_checkpointing_kwargs:
   use_reentrant: false
 learning_rate: 1.0e-04
 lr_scheduler_type: cosine
-warmup_steps: 16
+warmup_steps: 4
 seed: 42
 
 # --- Sequence Length & Packing ---

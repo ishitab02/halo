@@ -1,0 +1,101 @@
+"""The Investigating Pager SFT dataset: kept teacher investigations mixed with general chat rows at a fixed share,
+written as one file because Halo refuses to concatenate a tool-call ``messages`` column with a plain chat one. Rows
+the injection scanner flags are dropped before the mix. Run as ``python scripts/grounded_pager/investigation_sft_data.py
+--teacher sft-a.jsonl sft-b.jsonl --general chat.jsonl --general_source NAME --out mixed.jsonl --meta_out meta.jsonl``."""
+
+import argparse
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from scripts.grounded_pager import injection_scan, investigation_teacher, rows, sft_data  # noqa: E402
+
+TEACHER_SOURCE = "teacher_investigation"
+
+
+def teacher_pair(row: dict) -> rows.Pair:
+    """One kept teacher investigation, unchanged, and its provenance; raises unless it is a train row that carries
+    the tool schema and ends with the teacher's reply."""
+    where = f"teacher row {row.get('id')!r}"
+    rows.validate_messages(row.get("messages"), where)
+    if row["split"] != investigation_teacher.TEACHER_SPLIT:
+        raise ValueError(
+            f"{where}: expected a {investigation_teacher.TEACHER_SPLIT!r} incident, found {row['split']!r}"
+        )
+    if not row.get(investigation_teacher.TOOLS_FIELD):
+        raise ValueError(f"{where}: the {investigation_teacher.TOOLS_FIELD!r} column is missing or empty")
+    last = row["messages"][-1]
+    if last["role"] != "assistant" or not last["content"].strip():
+        raise ValueError(f"{where}: the investigation ends without the teacher's reply")
+    meta = {"source": TEACHER_SOURCE, **rows.provenance(row), "teacher": row["teacher"]}
+    return row, {**meta, "sampling_seed": row["sampling_seed"]}
+
+
+def general_pair(row: dict, source: str, row_index: int) -> rows.Pair:
+    """One general chat row as ``id``, ``source`` and ``messages``; raises on a row with no id."""
+    if "id" not in row:
+        raise ValueError(f"{source} row {row_index}: the row carries no id")
+    pair, meta = sft_data.general_pair(row, source, row_index)
+    return {"id": row["id"], "source": source, **pair}, meta
+
+
+def _prompt_messages(row: dict) -> list[dict]:
+    return row["messages"][:-1]
+
+
+def _unflagged(pairs: list[rows.Pair]) -> list[rows.Pair]:
+    return [pair for pair in pairs if not injection_scan.scan_row(pair[0])]
+
+
+def build_mixed_pairs(
+    teacher_rows: list[dict],
+    general: list[dict],
+    general_source: str | None,
+    general_share: float,
+    max_prompt_chars: int,
+    seed: int,
+) -> tuple[list[rows.Pair], dict[str, int]]:
+    """The shuffled SFT rows with their provenance, and the counts dropped by the scanner plus the ``rows.mix_rows``
+    counts; raises on a repeated teacher row id."""
+    if len({row["id"] for row in teacher_rows}) != len(teacher_rows):
+        raise ValueError("the teacher rows repeat an id; pass each sft file once")
+    teacher_pairs = [teacher_pair(row) for row in teacher_rows]
+    general_pairs = [general_pair(row, general_source, index) for index, row in enumerate(general)]
+    teacher_kept, general_kept = _unflagged(teacher_pairs), _unflagged(general_pairs)
+    pairs, counts = rows.mix_rows(teacher_kept, general_kept, _prompt_messages, general_share, max_prompt_chars, seed)
+    flagged = {
+        "task_rows_flagged": len(teacher_pairs) - len(teacher_kept),
+        "general_rows_flagged": len(general_pairs) - len(general_kept),
+    }
+    return pairs, {**flagged, **counts}
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Build the investigation SFT rows from teacher rows and general chat."
+    )
+    parser.add_argument("--teacher", type=Path, nargs="+", required=True, help="sft-*.jsonl files of the teacher run.")
+    rows.add_mix_arguments(parser)
+    args = parser.parse_args(argv)
+    rows.validate_mix_arguments(parser, args)
+    return args
+
+
+def main(argv: list[str] | None = None) -> None:
+    args = parse_args(argv)
+    pairs, counts = build_mixed_pairs(
+        [row for path in args.teacher for row in rows.read_jsonl(path)],
+        rows.read_jsonl(args.general) if args.general else [],
+        args.general_source,
+        args.general_share,
+        args.max_prompt_chars,
+        args.seed,
+    )
+    rows.write_mix(pairs, counts, args.out, args.meta_out)
+
+
+if __name__ == "__main__":
+    main()

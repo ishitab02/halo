@@ -1,0 +1,349 @@
+{
+  "model": "Qwen/Qwen3-4B-Instruct-2507",
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "call_budget": 8,
+  "max_turns": 12,
+  "batch_size": 32,
+  "omit_heldout_fault_names": false,
+  "sampling": {
+    "temperature": 0.7,
+    "top_p": 0.8,
+    "top_k": 20,
+    "max_new_tokens": 1024
+  },
+  "generator_version": "1.4.0",
+  "git_commit": null,
+  "item_sources": {
+    "val": {
+      "source": "generator",
+      "generator_split": "val",
+      "first_seed": 900000,
+      "n": 100
+    }
+  },
+  "wall_clock_seconds": 400.457,
+  "throughput_episodes_per_second": 0.749,
+  "runtime_estimate": {
+    "total_episodes": 300,
+    "batch_size": 32,
+    "assumed_model": "Qwen/Qwen3-4B-Instruct-2507 (bf16, sdpa)",
+    "cold_load_seconds": 90.0,
+    "h100_seconds": 240.0,
+    "h100_minutes": 4.0,
+    "h100_within_30m_budget": true,
+    "h200_seconds": 195.0,
+    "h200_minutes": 3.25,
+    "h200_within_30m_budget": true
+  },
+  "splits": {
+    "val": {
+      "n_items": 100,
+      "mean": {
+        "completed": 1.0,
+        "truncated": 0.0,
+        "used_tools": 1.0,
+        "tool_calls": 4.7033,
+        "queried_root": 0.1267,
+        "empty_turns_rate": 0.0,
+        "length_capped_rate": 0.0,
+        "valid_tool_call_rate": 0.9819,
+        "tool_calls_per_correct_answer": 3.7159,
+        "tool_calls_per_grounded_correct": 3.7159,
+        "ungrounded_share": 0.0,
+        "exact_acc": 0.06,
+        "grounded_correct": 0.06,
+        "format_ok": 0.1367,
+        "evidence_precision": 0.11,
+        "cited_unseen": 0.0
+      },
+      "std": {
+        "completed": 0.0,
+        "truncated": 0.0,
+        "used_tools": 0.0,
+        "tool_calls": 0.0493,
+        "queried_root": 0.0058,
+        "empty_turns_rate": 0.0,
+        "length_capped_rate": 0.0,
+        "valid_tool_call_rate": 0.0041,
+        "tool_calls_per_correct_answer": 0.1167,
+        "tool_calls_per_grounded_correct": 0.1167,
+        "ungrounded_share": 0.0,
+        "exact_acc": 0.01,
+        "grounded_correct": 0.01,
+        "format_ok": 0.0153,
+        "evidence_precision": 0.01,
+        "cited_unseen": 0.0
+      },
+      "per_seed": {
+        "0": {
+          "n": 100,
+          "lost": [],
+          "completed": 1.0,
+          "truncated": 0.0,
+          "used_tools": 1.0,
+          "tool_calls": 4.67,
+          "queried_root": 0.13,
+          "empty_turns_rate": 0.0,
+          "length_capped_rate": 0.0,
+          "exact_acc": 0.07,
+          "grounded_correct": 0.07,
+          "format_ok": 0.15,
+          "evidence_precision": 0.12,
+          "cited_unseen": 0.0,
+          "total_tool_call_attempts": 474,
+          "total_valid_tool_calls": 466,
+          "valid_tool_call_rate": 0.9831,
+          "tool_calls_per_correct_answer": 3.7143,
+          "tool_calls_per_grounded_correct": 3.7143,
+          "ungrounded_share": 0.0,
+          "by_fault_family": {
+            "bad_deploy": {
+              "n": 10,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 4.4,
+              "valid_tool_call_rate": 0.9778,
+              "tool_calls_per_correct_answer": null
+            },
+            "cert_expiry": {
+              "n": 13,
+              "exact_acc": 0.3846,
+              "grounded_correct": 0.3846,
+              "tool_calls": 4.9231,
+              "valid_tool_call_rate": 0.9846,
+              "tool_calls_per_correct_answer": 3.6
+            },
+            "config_error": {
+              "n": 13,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 4.5385,
+              "valid_tool_call_rate": 0.9672,
+              "tool_calls_per_correct_answer": null
+            },
+            "conn_pool_exhaustion": {
+              "n": 20,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 5.0,
+              "valid_tool_call_rate": 0.9804,
+              "tool_calls_per_correct_answer": null
+            },
+            "disk_full": {
+              "n": 14,
+              "exact_acc": 0.0714,
+              "grounded_correct": 0.0714,
+              "tool_calls": 4.2857,
+              "valid_tool_call_rate": 0.9836,
+              "tool_calls_per_correct_answer": 4.0
+            },
+            "dns_failure": {
+              "n": 12,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 4.5,
+              "valid_tool_call_rate": 0.9815,
+              "tool_calls_per_correct_answer": null
+            },
+            "memory_leak_oom": {
+              "n": 11,
+              "exact_acc": 0.0909,
+              "grounded_correct": 0.0909,
+              "tool_calls": 4.4545,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": 4.0
+            },
+            "upstream_rate_limit": {
+              "n": 7,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 5.2857,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            }
+          }
+        },
+        "1": {
+          "n": 100,
+          "lost": [],
+          "completed": 1.0,
+          "truncated": 0.0,
+          "used_tools": 1.0,
+          "tool_calls": 4.68,
+          "queried_root": 0.12,
+          "empty_turns_rate": 0.0,
+          "length_capped_rate": 0.0,
+          "exact_acc": 0.06,
+          "grounded_correct": 0.06,
+          "format_ok": 0.14,
+          "evidence_precision": 0.11,
+          "cited_unseen": 0.0,
+          "total_tool_call_attempts": 474,
+          "total_valid_tool_calls": 467,
+          "valid_tool_call_rate": 0.9852,
+          "tool_calls_per_correct_answer": 3.8333,
+          "tool_calls_per_grounded_correct": 3.8333,
+          "ungrounded_share": 0.0,
+          "by_fault_family": {
+            "bad_deploy": {
+              "n": 10,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 4.4,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "cert_expiry": {
+              "n": 13,
+              "exact_acc": 0.3077,
+              "grounded_correct": 0.3077,
+              "tool_calls": 4.8462,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": 3.75
+            },
+            "config_error": {
+              "n": 13,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 4.5385,
+              "valid_tool_call_rate": 0.9833,
+              "tool_calls_per_correct_answer": null
+            },
+            "conn_pool_exhaustion": {
+              "n": 20,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 5.0,
+              "valid_tool_call_rate": 0.9804,
+              "tool_calls_per_correct_answer": null
+            },
+            "disk_full": {
+              "n": 14,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 4.4286,
+              "valid_tool_call_rate": 0.9688,
+              "tool_calls_per_correct_answer": null
+            },
+            "dns_failure": {
+              "n": 12,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 4.6667,
+              "valid_tool_call_rate": 0.9649,
+              "tool_calls_per_correct_answer": null
+            },
+            "memory_leak_oom": {
+              "n": 11,
+              "exact_acc": 0.1818,
+              "grounded_correct": 0.1818,
+              "tool_calls": 4.3636,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": 4.0
+            },
+            "upstream_rate_limit": {
+              "n": 7,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 5.1429,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            }
+          }
+        },
+        "2": {
+          "n": 100,
+          "lost": [],
+          "completed": 1.0,
+          "truncated": 0.0,
+          "used_tools": 1.0,
+          "tool_calls": 4.76,
+          "queried_root": 0.13,
+          "empty_turns_rate": 0.0,
+          "length_capped_rate": 0.0,
+          "exact_acc": 0.05,
+          "grounded_correct": 0.05,
+          "format_ok": 0.12,
+          "evidence_precision": 0.1,
+          "cited_unseen": 0.0,
+          "total_tool_call_attempts": 484,
+          "total_valid_tool_calls": 473,
+          "valid_tool_call_rate": 0.9773,
+          "tool_calls_per_correct_answer": 3.6,
+          "tool_calls_per_grounded_correct": 3.6,
+          "ungrounded_share": 0.0,
+          "by_fault_family": {
+            "bad_deploy": {
+              "n": 10,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 4.6,
+              "valid_tool_call_rate": 0.9787,
+              "tool_calls_per_correct_answer": null
+            },
+            "cert_expiry": {
+              "n": 13,
+              "exact_acc": 0.2308,
+              "grounded_correct": 0.2308,
+              "tool_calls": 4.8462,
+              "valid_tool_call_rate": 0.9688,
+              "tool_calls_per_correct_answer": 3.6667
+            },
+            "config_error": {
+              "n": 13,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 4.8462,
+              "valid_tool_call_rate": 0.9688,
+              "tool_calls_per_correct_answer": null
+            },
+            "conn_pool_exhaustion": {
+              "n": 20,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 5.1,
+              "valid_tool_call_rate": 0.9714,
+              "tool_calls_per_correct_answer": null
+            },
+            "disk_full": {
+              "n": 14,
+              "exact_acc": 0.0714,
+              "grounded_correct": 0.0714,
+              "tool_calls": 4.4286,
+              "valid_tool_call_rate": 0.9841,
+              "tool_calls_per_correct_answer": 3.0
+            },
+            "dns_failure": {
+              "n": 12,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 4.5,
+              "valid_tool_call_rate": 0.9815,
+              "tool_calls_per_correct_answer": null
+            },
+            "memory_leak_oom": {
+              "n": 11,
+              "exact_acc": 0.0909,
+              "grounded_correct": 0.0909,
+              "tool_calls": 4.3636,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": 4.0
+            },
+            "upstream_rate_limit": {
+              "n": 7,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 5.4286,
+              "valid_tool_call_rate": 0.9744,
+              "tool_calls_per_correct_answer": null
+            }
+          }
+        }
+      }
+    }
+  }
+}
