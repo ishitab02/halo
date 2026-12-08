@@ -28,6 +28,7 @@ from scripts.grounded_pager import (  # noqa: E402
     generate,
     investigation,
     investigation_report,
+    openrca_slice,
     scoring,
     task,
 )
@@ -82,9 +83,13 @@ EMPTY_TURN_NUDGE_NO_REASONING = (
     "now, or give your final answer, with the best solution you have."
 )
 
-# Conservative throughput figures for Qwen3-4B bf16 + sdpa with sorted active batching on one GPU.
-H100_EPISODE_SECONDS_AT_BS32 = 0.50
-H200_EPISODE_SECONDS_AT_BS32 = 0.35
+# Sized so the default splits and three seeds fit the 30-minute rerun at the measured rate below.
+DEFAULT_ITEM_COUNTS = {**pager_eval.DEFAULT_ITEM_COUNTS, "test": 150, "heldout": 150}
+
+# The slowest rate measured for a fine-tuned Qwen3-4B (bf16, sdpa, batch 32) on one H100; a fine-tune makes more tool
+# calls per episode than the base. The H200 figure is that rate scaled by 0.7 and is not measured.
+H100_EPISODE_SECONDS_AT_BS32 = 1.25
+H200_EPISODE_SECONDS_AT_BS32 = 0.88
 COLD_MODEL_LOAD_SECONDS = 90.0
 JUDGE_BUDGET_SECONDS = 1800.0
 
@@ -364,7 +369,18 @@ def open_investigation_from_record(record: dict) -> tuple[dict, investigation.In
     if "_incident" in record:
         incident = record["_incident"]
         return incident.item, investigation.open_investigation(incident)
+    if "_view" in record:
+        return {key: value for key, value in record.items() if key != "_view"}, record["_view"]
     return record, _parse_bundle_into_investigation(record)
+
+
+def load_openrca_records(path: Path) -> tuple[list[dict], dict[str, Any]]:
+    """The eval records of an ``openrca_slice.py`` rows file, each carrying its incident as the tool surface."""
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    if not rows:
+        raise ValueError(f"{path} holds no OpenRCA rows; build them with openrca_slice.py")
+    records = [{**row, "_view": openrca_slice.OpenRCAIncident.from_row(row)} for row in rows]
+    return records, {"source": openrca_slice.OPENRCA_REPO, "rows_file": path.name, "n": len(records)}
 
 
 def build_split_records(split: str, n: int | None, item_seed_offset: int) -> tuple[list[dict], dict[str, Any]]:
@@ -998,9 +1014,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--splits",
         nargs="+",
-        choices=pager_eval.EVAL_SPLITS,
+        choices=(*pager_eval.EVAL_SPLITS, openrca_slice.OPENRCA_SPLIT),
         default=None,
         help="Splits to evaluate (defaults to test, heldout, and realworld if present).",
+    )
+    parser.add_argument(
+        "--openrca_rows",
+        type=Path,
+        help=f"Rows file written by openrca_slice.py; read by the {openrca_slice.OPENRCA_SPLIT} split.",
     )
     parser.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2], help="Sampling seeds.")
     parser.add_argument(
@@ -1010,7 +1031,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=0,
         help="0 uses fixed test/heldout items; positive draws fresh/fresh_heldout starting at first_seed + offset.",
     )
-    for split, count in pager_eval.DEFAULT_ITEM_COUNTS.items():
+    for split, count in DEFAULT_ITEM_COUNTS.items():
         parser.add_argument(f"--n_{split}", type=int, default=count, help=f"Items in the {split} split.")
     parser.add_argument("--call_budget", type=int, default=DEFAULT_CALL_BUDGET)
     parser.add_argument("--max_turns", type=int, default=DEFAULT_MAX_TURNS)
@@ -1047,9 +1068,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     args = parser.parse_args(argv)
     if args.api_key_env and not args.base_url:
         parser.error("--api_key_env is used only with --base_url")
+    if (openrca_slice.OPENRCA_SPLIT in (args.splits or ())) != (args.openrca_rows is not None):
+        parser.error(f"--openrca_rows and the {openrca_slice.OPENRCA_SPLIT} split are given together")
     if args.base_url and args.backend != "transformers":
         parser.error("--base_url cannot be combined with --backend mock_echo")
-    for split in pager_eval.DEFAULT_ITEM_COUNTS:
+    for split in DEFAULT_ITEM_COUNTS:
         if getattr(args, f"n_{split}") < 1:
             parser.error(f"--n_{split} must be at least 1")
     if args.call_budget < 1 or args.max_turns < 1 or args.batch_size < 1:
@@ -1064,6 +1087,9 @@ def main(argv: list[str] | None = None) -> None:
     records_by_split: dict[str, list[dict]] = {}
     item_sources: dict[str, dict] = {}
     for split in splits:
+        if split == openrca_slice.OPENRCA_SPLIT:
+            records_by_split[split], item_sources[split] = load_openrca_records(args.openrca_rows)
+            continue
         n = getattr(args, f"n_{split}", None)
         records_by_split[split], item_sources[split] = build_split_records(split, n, args.item_seed_offset)
 

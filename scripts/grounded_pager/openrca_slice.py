@@ -8,7 +8,8 @@ import hashlib
 import json
 import sys
 from collections import defaultdict
-from dataclasses import dataclass
+from collections.abc import Iterator
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -16,11 +17,17 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from scripts.grounded_pager import investigation  # noqa: E402
+from scripts.grounded_pager import investigation, scoring  # noqa: E402
 
 OPENRCA_REPO = "https://github.com/microsoft/OpenRCA"
 OPENRCA_LICENSE = "MIT (code) / CC-BY-SA-4.0 (telemetry)"
-MAX_LINES_PER_SECTION = 40
+OPENRCA_SPLIT = "openrca"
+METRICS_PER_SERVICE = 8
+LOGS_PER_SERVICE = 8
+MAX_LOG_CHARS = 240
+# A metric whose whole range is under this share of its magnitude is float noise, not movement.
+MIN_RELATIVE_RANGE = 0.01
+_ID_COLUMNS = frozenset({"timestamp", "time", "cmdb_id", "service", "tc"})
 
 
 @dataclass(frozen=True)
@@ -44,6 +51,21 @@ class OpenRCAIncident:
     lines: tuple[OpenRCALine, ...]
     root_service: str
     fault_label: str
+
+    @classmethod
+    def from_row(cls, row: dict) -> "OpenRCAIncident":
+        """The incident a ``to_row`` dict describes."""
+        return cls(
+            item_id=row["id"],
+            window_start=row["window_start"],
+            window_end=row["window_end"],
+            alert_service=row["alert_service"],
+            services=tuple(row["services"]),
+            edges=tuple((caller, callee) for caller, callee in row["edges"]),
+            lines=tuple(OpenRCALine(**line) for line in row["lines"]),
+            root_service=row["root_service"],
+            fault_label=row["fault_family"],
+        )
 
     def opening(self) -> str:
         return (
@@ -70,15 +92,21 @@ class OpenRCAIncident:
         return "\n".join(matched) or f"no {section.lower()} recorded for {service} in the window"
 
     def to_row(self) -> dict:
+        topology = json.dumps([self.services, self.edges])
         return {
             "id": self.item_id,
-            "split": "openrca",
+            "split": OPENRCA_SPLIT,
             "source": OPENRCA_REPO,
             "license": OPENRCA_LICENSE,
-            "prompt": self.opening(),
+            "prompt": [{"role": "user", "content": "\n".join([self.opening(), *(line.text for line in self.lines)])}],
             "answer": f"{self.root_service}|{self.fault_label}",
             "root_service": self.root_service,
             "fault_family": self.fault_label,
+            "gold_evidence": [],
+            "topology_hash": hashlib.sha256(topology.encode()).hexdigest()[:16],
+            "window_start": self.window_start,
+            "window_end": self.window_end,
+            "alert_service": self.alert_service,
             "n_services": len(self.services),
             "n_lines": len(self.lines),
             "services": list(self.services),
@@ -88,6 +116,26 @@ class OpenRCAIncident:
                 for line in self.lines
             ],
         }
+
+
+@dataclass
+class _Window:
+    """The telemetry of one time window: metric series, log lines and span ownership, keyed by service."""
+
+    start: int
+    end: int
+    metrics: dict[tuple[str, str], list[tuple[int, float]]] = field(default_factory=lambda: defaultdict(list))
+    logs: dict[str, list[tuple[int, str]]] = field(default_factory=lambda: defaultdict(list))
+    span_service: dict[str, str] = field(default_factory=dict)
+    span_parent: dict[str, str] = field(default_factory=dict)
+
+    def edges(self) -> list[tuple[str, str]]:
+        found = set()
+        for span, parent in self.span_parent.items():
+            caller, callee = self.span_service.get(parent), self.span_service[span]
+            if caller is not None and caller != callee:
+                found.add((caller, callee))
+        return sorted(found)
 
 
 def _normalize_service(raw: str) -> str:
@@ -116,149 +164,177 @@ def _format_ts(epoch: int) -> str:
     return datetime.fromtimestamp(epoch, tz=UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _read_csv_rows(paths: list[Path]) -> list[dict[str, str]]:
-    rows: list[dict[str, str]] = []
+def _format_value(value: float) -> str:
+    return f"{value:.4g}"
+
+
+def _iter_csv_rows(paths: list[Path]) -> Iterator[dict[str, str]]:
     for path in sorted(paths):
         with path.open(encoding="utf-8", newline="") as handle:
-            rows.extend(csv.DictReader(handle))
-    return rows
+            yield from csv.DictReader(handle)
 
 
 def _load_records(data_dir: Path) -> list[dict[str, str]]:
     record_path = data_dir / "record.csv"
     if not record_path.is_file():
         raise FileNotFoundError(f"OpenRCA record.csv not found under {data_dir}")
-    return _read_csv_rows([record_path])
+    return list(_iter_csv_rows([record_path]))
 
 
-def _collect_window_telemetry(
-    data_dir: Path, start_ts: int, end_ts: int
-) -> tuple[list[tuple[int, str, str]], list[tuple[str, str, str, str, str]], list[tuple[str, str]]]:
+def _record_ts(record: dict[str, str], where: str) -> int:
+    raw = record.get("timestamp") or record.get("time") or record.get("datetime") or ""
+    if not raw:
+        raise ValueError(f"{where} has no timestamp")
+    return _parse_ts(raw)
+
+
+def _metric_points(row: dict[str, str]) -> Iterator[tuple[str, str, float]]:
+    """``(service, kpi, value)`` of one metric row, in the long (``kpi_name``, ``value``) or the wide layout."""
+    service = _normalize_service(row.get("cmdb_id") or row.get("service") or row.get("tc") or "unknown")
+    if "value" in row or "kpi_name" in row or "metric" in row:
+        pairs = [(row.get("kpi_name") or row.get("metric") or "kpi", row.get("value") or "")]
+    else:
+        pairs = [(column, value or "") for column, value in row.items() if column not in _ID_COLUMNS]
+    for name, raw in pairs:
+        try:
+            yield service, _normalize_service(name), float(raw)
+        except ValueError:
+            continue
+
+
+def _collect_telemetry(
+    data_dir: Path, windows: dict[int, _Window], window_seconds: int
+) -> dict[tuple[str, str], tuple[float, float]]:
+    """Fills ``windows`` (keyed by window start) from every telemetry file in one pass each, and returns each
+    metric's lowest and highest value over all the data read."""
     telemetry_root = data_dir / "telemetry"
     if not telemetry_root.is_dir():
         raise FileNotFoundError(f"OpenRCA telemetry/ directory not found under {data_dir}")
 
-    logs: list[tuple[int, str, str]] = []
-    for row in _read_csv_rows(list(telemetry_root.glob("*/log/*.csv"))):
-        ts_raw = row.get("timestamp") or row.get("time") or ""
-        if not ts_raw:
+    def window_of(raw_ts: str) -> _Window | None:
+        return windows.get(_parse_ts(raw_ts) // window_seconds * window_seconds) if raw_ts else None
+
+    spread: dict[tuple[str, str], tuple[float, float]] = {}
+    for row in _iter_csv_rows(list(telemetry_root.glob("*/metric/*.csv"))):
+        raw_ts = row.get("timestamp") or row.get("time") or ""
+        if not raw_ts:
             continue
-        ts = _parse_ts(ts_raw)
-        if start_ts <= ts <= end_ts:
-            svc = _normalize_service(row.get("cmdb_id") or row.get("service") or "unknown")
-            msg = (row.get("value") or row.get("message") or row.get("log") or "").strip()
-            if msg:
-                logs.append((ts, svc, msg))
+        window = window_of(raw_ts)
+        for service, name, value in _metric_points(row):
+            low, high = spread.get((service, name), (value, value))
+            spread[(service, name)] = (min(low, value), max(high, value))
+            if window is not None:
+                window.metrics[(service, name)].append((_parse_ts(raw_ts), value))
+    for row in _iter_csv_rows(list(telemetry_root.glob("*/log/*.csv"))):
+        window = window_of(row.get("timestamp") or row.get("time") or "")
+        message = (row.get("value") or row.get("message") or row.get("log") or "").strip()
+        if window is not None and message:
+            service = _normalize_service(row.get("cmdb_id") or row.get("service") or "unknown")
+            window.logs[service].append((_parse_ts(row.get("timestamp") or row.get("time")), message))
+    for row in _iter_csv_rows(list(telemetry_root.glob("*/trace/*.csv"))):
+        window = window_of(row.get("timestamp") or row.get("start_time") or "")
+        span = (row.get("span_id") or "").strip()
+        service = _normalize_service(row.get("cmdb_id") or row.get("service") or "")
+        if window is not None and span and service != "unknown_svc":
+            window.span_service[span] = service
+            parent = (row.get("parent_span") or row.get("parent_id") or "").strip()
+            if parent:
+                window.span_parent[span] = parent
+    return spread
 
-    metrics_by_key: dict[tuple[str, str], list[tuple[int, str]]] = defaultdict(list)
-    for row in _read_csv_rows(list(telemetry_root.glob("*/metric/*.csv"))):
-        ts_raw = row.get("timestamp") or row.get("time") or ""
-        if not ts_raw:
+
+def _metric_lines(window: _Window, service: str, spread: dict[tuple[str, str], tuple[float, float]]) -> list[str]:
+    """The service's ``METRICS_PER_SERVICE`` metrics that moved most in the window, as a share of each metric's
+    whole range, each written as its first value and the value farthest from it."""
+    ranked = []
+    for (owner, name), series in window.metrics.items():
+        low, high = spread[(owner, name)]
+        if owner != service or high - low <= MIN_RELATIVE_RANGE * max(abs(high), abs(low)):
             continue
-        ts = _parse_ts(ts_raw)
-        if start_ts <= ts <= end_ts:
-            svc = _normalize_service(row.get("cmdb_id") or row.get("service") or row.get("tc") or "unknown")
-            if "value" in row or "kpi_name" in row or "metric" in row:
-                name = _normalize_service(row.get("kpi_name") or row.get("metric") or "kpi")
-                val = (row.get("value") or "").strip()
-                if val:
-                    metrics_by_key[(svc, name)].append((ts, val))
-            else:
-                for col, raw_val in row.items():
-                    if col in {"timestamp", "time", "cmdb_id", "service", "tc"}:
-                        continue
-                    val = (raw_val or "").strip()
-                    if val:
-                        metrics_by_key[(svc, _normalize_service(col))].append((ts, val))
+        series.sort()
+        first = series[0][1]
+        extreme = max((value for _, value in series), key=lambda value: abs(value - first))
+        ranked.append((-abs(extreme - first) / (high - low), name, first, extreme))
+    return [
+        f"{service} {name} {_format_value(first)} -> {_format_value(extreme)}"
+        for _, name, first, extreme in sorted(ranked)[:METRICS_PER_SERVICE]
+    ]
 
-    metrics: list[tuple[str, str, str, str, str]] = []
-    for (svc, name), series in sorted(metrics_by_key.items()):
-        series.sort(key=lambda item: item[0])
-        metrics.append((svc, name, series[0][1], series[-1][1], ""))
 
-    edges_set: set[tuple[str, str]] = set()
-    span_svc: dict[str, str] = {}
-    trace_rows = _read_csv_rows(list(telemetry_root.glob("*/trace/*.csv")))
-    for row in trace_rows:
-        ts_raw = row.get("timestamp") or row.get("start_time") or ""
-        if ts_raw and not (start_ts <= _parse_ts(ts_raw) <= end_ts):
-            continue
-        span_id = (row.get("span_id") or "").strip()
-        svc = _normalize_service(row.get("cmdb_id") or row.get("service") or "")
-        if span_id and svc != "unknown_svc":
-            span_svc[span_id] = svc
-    for row in trace_rows:
-        parent = (row.get("parent_span") or row.get("parent_id") or "").strip()
-        child = (row.get("span_id") or "").strip()
-        if parent in span_svc and child in span_svc and span_svc[parent] != span_svc[child]:
-            edges_set.add((span_svc[parent], span_svc[child]))
+def _log_lines(window: _Window, service: str) -> list[str]:
+    latest = sorted(window.logs.get(service, ()))[-LOGS_PER_SERVICE:]
+    return [f"{_format_ts(ts)} {service} {message[:MAX_LOG_CHARS]}" for ts, message in latest]
 
-    return sorted(logs), metrics, sorted(edges_set)
+
+def _build_incident(
+    system: str,
+    index: int,
+    record: dict[str, str],
+    window: _Window,
+    spread: dict[tuple[str, str], tuple[float, float]],
+) -> OpenRCAIncident | None:
+    """The incident of one record, or ``None`` when its window holds no telemetry of the root service. Nothing shown
+    to the model is chosen with the record's answer: every service gets the same line budget."""
+    root = _normalize_service(record.get("component") or record.get("cmdb_id") or record.get("service") or "unknown")
+    fault = _normalize_fault(record.get("reason") or record.get("fault_type") or record.get("anomaly_type") or "fault")
+    edges = window.edges()
+    services = sorted(
+        {service for service, _ in window.metrics} | set(window.logs) | {service for edge in edges for service in edge}
+    )
+    if root not in services:
+        return None
+    callees = {callee for _, callee in edges}
+    entries = sorted({caller for caller, _ in edges} - callees)
+    numbered: list[OpenRCALine] = []
+    for section, lines_of in (
+        ("METRICS", lambda name: _metric_lines(window, name, spread)),
+        ("LOGS", lambda name: _log_lines(window, name)),
+    ):
+        for service in services:
+            for text in lines_of(service):
+                line_id = f"L{len(numbered) + 1:03d}"
+                numbered.append(OpenRCALine(line_id, section, service, f"{line_id} {text}"))
+    digest = hashlib.sha256(f"{system}:{index}:{window.start}:{root}".encode()).hexdigest()[:8]
+    return OpenRCAIncident(
+        item_id=f"openrca-{_normalize_service(system)}-{index}-{digest}",
+        window_start=_format_ts(window.start),
+        window_end=_format_ts(window.end),
+        alert_service=entries[0] if entries else services[0],
+        services=tuple(services),
+        edges=tuple(edges),
+        lines=tuple(numbered),
+        root_service=root,
+        fault_label=fault,
+    )
 
 
 def build_slice(data_dir: Path, limit: int = 20, window_seconds: int = 1800) -> list[OpenRCAIncident]:
-    """Convert up to ``limit`` records from an OpenRCA system directory into ``OpenRCAIncident`` objects."""
+    """Up to ``limit`` incidents from an OpenRCA system directory, in record order. An incident's window is the
+    ``window_seconds`` block of the clock that holds the failure, as OpenRCA states its tasks; a record whose window
+    has no telemetry of its root service under ``data_dir`` is passed over."""
     if limit < 1:
         raise ValueError(f"limit must be >= 1, got {limit}")
-    records = _load_records(data_dir)[:limit]
-    incidents: list[OpenRCAIncident] = []
-    for index, rec in enumerate(records):
-        ts_raw = rec.get("timestamp") or rec.get("time") or rec.get("datetime") or ""
-        if not ts_raw:
-            raise ValueError(f"record {index} in {data_dir / 'record.csv'} has no timestamp")
-        end_ts = _parse_ts(ts_raw)
-        start_ts = end_ts - window_seconds
-        root_svc = _normalize_service(rec.get("component") or rec.get("cmdb_id") or rec.get("service") or "unknown")
-        fault_label = _normalize_fault(rec.get("reason") or rec.get("fault_type") or rec.get("anomaly_type") or "fault")
-        logs, metrics, edges = _collect_window_telemetry(data_dir, start_ts, end_ts)
+    records = _load_records(data_dir)
+    starts = [
+        _record_ts(record, f"record {index} in {data_dir / 'record.csv'}") // window_seconds * window_seconds
+        for index, record in enumerate(records)
+    ]
+    windows = {start: _Window(start, start + window_seconds) for start in starts}
+    spread = _collect_telemetry(data_dir, windows, window_seconds)
+    incidents = []
+    for index, (record, start) in enumerate(zip(records, starts, strict=True)):
+        incident = _build_incident(data_dir.name, index, record, windows[start], spread)
+        if incident is not None:
+            incidents.append(incident)
+    return incidents[:limit]
 
-        services_set = {root_svc}
-        services_set.update(svc for _, svc, _ in logs)
-        services_set.update(svc for svc, *_ in metrics)
-        services_set.update(svc for edge in edges for svc in edge)
-        services = tuple(sorted(services_set))
 
-        callers = [caller for caller, callee in edges if callee == root_svc]
-        alert_service = callers[0] if callers else services[0]
-
-        selected_metrics = sorted(
-            metrics,
-            key=lambda item: (item[0] not in {root_svc, alert_service}, item[0], item[1]),
-        )[:MAX_LINES_PER_SECTION]
-        selected_metrics.sort(key=lambda item: (item[0], item[1]))
-        selected_logs = sorted(
-            logs,
-            key=lambda item: (item[1] not in {root_svc, alert_service}, item[0], item[1]),
-        )[:MAX_LINES_PER_SECTION]
-        selected_logs.sort(key=lambda item: (item[0], item[1]))
-
-        numbered: list[OpenRCALine] = []
-        line_num = 1
-        for svc, name, before, after, unit in selected_metrics:
-            lid = f"L{line_num:03d}"
-            line_num += 1
-            suffix = f" {unit}".rstrip()
-            numbered.append(OpenRCALine(lid, "METRICS", svc, f"{lid} {svc} {name} {before} -> {after}{suffix}"))
-        for ts, svc, msg in selected_logs:
-            lid = f"L{line_num:03d}"
-            line_num += 1
-            numbered.append(OpenRCALine(lid, "LOGS", svc, f"{lid} {_format_ts(ts)} {svc} {msg}"))
-
-        digest = hashlib.sha256(f"{data_dir.name}:{index}:{end_ts}:{root_svc}".encode()).hexdigest()[:8]
-        incidents.append(
-            OpenRCAIncident(
-                item_id=f"openrca-{_normalize_service(data_dir.name)}-{index}-{digest}",
-                window_start=_format_ts(start_ts),
-                window_end=_format_ts(end_ts),
-                alert_service=alert_service,
-                services=services,
-                edges=tuple(edges),
-                lines=tuple(numbered),
-                root_service=root_svc,
-                fault_label=fault_label,
-            )
-        )
-    return incidents
+def names_root_service(episode: dict) -> bool:
+    """Whether a finished eval episode's last reply boxes the incident's root service, whatever fault it names.
+    OpenRCA's reasons are not this project's fault names, so the service half is the comparable score."""
+    reply = next((m["content"] for m in reversed(episode["messages"]) if m["role"] == "assistant"), "") or ""
+    item = {"answer": f"{episode['info']['root_service']}|"}
+    return scoring.service_acc(item, scoring.parse_completion(reply))
 
 
 def main() -> None:

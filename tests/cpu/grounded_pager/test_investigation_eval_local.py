@@ -56,7 +56,7 @@ def test_parse_hermes_turn_extracts_single_multiple_and_malformed_calls():
 
 
 def test_parse_hermes_turn_thinking_and_length_cut():
-    in_think = "<think>Maybe try <tool_call>{\"name\": \"read_logs\", \"arguments\": {\"service\": \"a\"}}</tool_call></think>\nROOT_CAUSE: \\boxed{a|bad_deploy}\nEVIDENCE: L001\nWHY: Fault."
+    in_think = '<think>Maybe try <tool_call>{"name": "read_logs", "arguments": {"service": "a"}}</tool_call></think>\nROOT_CAUSE: \\boxed{a|bad_deploy}\nEVIDENCE: L001\nWHY: Fault.'
     out = investigation_eval_local.parse_hermes_turn(in_think, turn=0)
     assert out.tool_calls == []
     assert out.thinking is not None and "Maybe try" in out.thinking
@@ -67,7 +67,7 @@ def test_parse_hermes_turn_thinking_and_length_cut():
     assert out_opened.thinking == "Checking services."
     assert len(out_opened.tool_calls) == 1
 
-    cut_raw = "Thinking\n<tool_call>\n{\"name\": \"read_logs\", \"arguments\": {\"service\": \"x\""
+    cut_raw = 'Thinking\n<tool_call>\n{"name": "read_logs", "arguments": {"service": "x"'
     cut_out = investigation_eval_local.parse_hermes_turn(cut_raw, finish_reason="length", turn=1)
     assert cut_out.tool_calls == []
     assert cut_out.cut_tool_calls is not None
@@ -142,7 +142,7 @@ def test_realworld_split_presence_and_investigation(tmp_path, monkeypatch):
     rw_path = tmp_path / "incidents.jsonl"
     monkeypatch.setattr(pager_eval, "REALWORLD_PATH", rw_path)
     bundle = (
-        "INCIDENT: alert \"checkout_api http_5xx > 5%\" fired at 2026-03-01T12:05:00Z\n"
+        'INCIDENT: alert "checkout_api http_5xx > 5%" fired at 2026-03-01T12:05:00Z\n'
         "WINDOW: 2026-03-01T11:50:00Z to 2026-03-01T12:20:00Z\n"
         "SERVICE MAP:\n"
         "checkout_api -> pg_orders\n"
@@ -213,7 +213,9 @@ def test_full_investigation_episode_and_unseen_and_budget_and_recovery():
 
     # Citing unseen gold evidence forfeits grounded credit.
     ep_unseen = investigation_eval_local.run_split_seed(
-        investigation_eval_local.MockAgentBackend("scripted", lambda c, t, s, turn: _reply(incident.item["answer"], gold)),
+        investigation_eval_local.MockAgentBackend(
+            "scripted", lambda c, t, s, turn: _reply(incident.item["answer"], gold)
+        ),
         [record],
         split="gate",
         seed=0,
@@ -255,9 +257,7 @@ def test_full_investigation_episode_and_unseen_and_budget_and_recovery():
         investigation_eval_local.MockAgentBackend(
             "scripted",
             lambda c, t, s, turn: (
-                _tool_call_xml("read_logs", {"service": root})
-                if turn < 3
-                else _reply(incident.item["answer"], gold)
+                _tool_call_xml("read_logs", {"service": root}) if turn < 3 else _reply(incident.item["answer"], gold)
             ),
         ),
         [record],
@@ -287,8 +287,8 @@ def test_full_investigation_episode_and_unseen_and_budget_and_recovery():
     def recovery_responder(conv, tools, seed, turn):
         if turn == 0:
             return investigation_eval_local.TurnOutput(
-                raw_text="<tool_call>{\"name\": \"read_logs\"",
-                content="<tool_call>{\"name\": \"read_logs\"",
+                raw_text='<tool_call>{"name": "read_logs"',
+                content='<tool_call>{"name": "read_logs"',
                 cut_tool_calls=[{"id": "c0", "type": "function", "function": {"name": "", "arguments": ""}}],
                 finish_reason="length",
             )
@@ -376,36 +376,33 @@ def test_cli_mock_echo_3_seeds_and_runtime_estimate(tmp_path, capsys, monkeypatc
     assert report["n_seeds"] == 3
     assert report["mean"]["used_tools"] == 0.0
 
-    # Verify runtime estimate check for heldout >= 500 across 3 seeds.
-    investigation_eval_local.main(
-        [
-            "--model",
-            "Qwen/Qwen3-4B-Instruct-2507",
-            "--splits",
-            "heldout",
-            "--n_heldout",
-            "500",
-            "--seeds",
-            "0",
-            "1",
-            "2",
-            "--estimate_only",
-            "--out",
-            str(tmp_path),
-        ]
-    )
+
+def test_default_command_fits_the_rerun_budget(tmp_path, capsys):
+    args = ["--model", "Qwen/Qwen3-4B-Instruct-2507", "--estimate_only", "--out", str(tmp_path)]
+    investigation_eval_local.main(args)
     estimate = json.loads(capsys.readouterr().out)
-    assert estimate["total_episodes"] == 1500
+    per_seed = sum(
+        investigation_eval_local.DEFAULT_ITEM_COUNTS.get(split, len(pager_eval.load_realworld_items()))
+        for split in investigation_eval_local.default_splits()
+    )
+    assert estimate["total_episodes"] == 3 * per_seed
     assert estimate["h100_within_30m_budget"] is True
     assert estimate["h200_within_30m_budget"] is True
+
+
+def test_runtime_estimate_flags_a_run_over_the_budget(tmp_path, capsys):
+    args = ["--model", "m", "--splits", "heldout", "--n_heldout", "500", "--estimate_only", "--out", str(tmp_path)]
+    investigation_eval_local.main(args)
+    estimate = json.loads(capsys.readouterr().out)
+    assert estimate["total_episodes"] == 1500
+    assert estimate["h100_seconds"] == 90.0 + 1500 * 1.25
+    assert estimate["h100_within_30m_budget"] is False
 
 
 def test_openai_http_agent_backend_multi_turn(tmp_path):
     incident = generate.build_incident("gate", GATE_SEED)
     root = incident.item["root_service"]
-    log_gold = [
-        line.line_id for line in incident.bundle.lines if line.record.gold and line.section == "LOGS"
-    ][:1]
+    log_gold = [line.line_id for line in incident.bundle.lines if line.record.gold and line.section == "LOGS"][:1]
     assert log_gold
     requests_seen = []
 
@@ -418,7 +415,11 @@ def test_openai_http_agent_backend_multi_turn(tmp_path):
                     "role": "assistant",
                     "content": "",
                     "tool_calls": [
-                        {"id": "call_1", "type": "function", "function": {"name": "read_logs", "arguments": json.dumps({"service": root})}}
+                        {
+                            "id": "call_1",
+                            "type": "function",
+                            "function": {"name": "read_logs", "arguments": json.dumps({"service": root})},
+                        }
                     ],
                 }
             else:
@@ -492,7 +493,7 @@ def test_transformers_agent_backend_with_mocked_torch_and_transformers(monkeypat
     fake_torch.bfloat16 = "bf16"
     fake_torch.cuda = types.SimpleNamespace(is_available=lambda: False, manual_seed_all=lambda s: None)
     fake_torch.manual_seed = lambda s: seen["seeds"].append(s)
-    fake_torch.inference_mode = lambda: (lambda fn: fn)
+    fake_torch.inference_mode = lambda: lambda fn: fn
 
     class _FakeTokenizer:
         eos_token = "<|im_end|>"

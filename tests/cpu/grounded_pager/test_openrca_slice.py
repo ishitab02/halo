@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.grounded_pager import injection_scan, openrca_slice
+from scripts.grounded_pager import injection_scan, investigation_eval_local, openrca_slice
 
 
 def _write_csv(path: Path, fieldnames: list[str], rows: list[dict[str, str]]) -> None:
@@ -96,8 +96,20 @@ def test_openrca_bank_float_timestamps_and_metric_app_schema(tmp_path: Path) -> 
         day / "log" / "log_service.csv",
         ["log_id", "timestamp", "cmdb_id", "log_name", "value"],
         [
-            {"log_id": "1", "timestamp": "1614840900", "cmdb_id": "apache02", "log_name": "err", "value": "worker busy"},
-            {"log_id": "2", "timestamp": "1614840950", "cmdb_id": "tomcat01", "log_name": "warn", "value": "slow backend"},
+            {
+                "log_id": "1",
+                "timestamp": "1614840900",
+                "cmdb_id": "apache02",
+                "log_name": "err",
+                "value": "worker busy",
+            },
+            {
+                "log_id": "2",
+                "timestamp": "1614840950",
+                "cmdb_id": "tomcat01",
+                "log_name": "warn",
+                "value": "slow backend",
+            },
         ],
     )
     _write_csv(
@@ -112,8 +124,22 @@ def test_openrca_bank_float_timestamps_and_metric_app_schema(tmp_path: Path) -> 
         day / "trace" / "trace_span.csv",
         ["timestamp", "cmdb_id", "parent_id", "span_id", "trace_id", "duration"],
         [
-            {"timestamp": "1614840910000", "cmdb_id": "tomcat01", "parent_id": "", "span_id": "s1", "trace_id": "t1", "duration": "900"},
-            {"timestamp": "1614840915000", "cmdb_id": "apache02", "parent_id": "s1", "span_id": "s2", "trace_id": "t1", "duration": "850"},
+            {
+                "timestamp": "1614840910000",
+                "cmdb_id": "tomcat01",
+                "parent_id": "",
+                "span_id": "s1",
+                "trace_id": "t1",
+                "duration": "900",
+            },
+            {
+                "timestamp": "1614840915000",
+                "cmdb_id": "apache02",
+                "parent_id": "s1",
+                "span_id": "s2",
+                "trace_id": "t1",
+                "duration": "850",
+            },
         ],
     )
     incidents = openrca_slice.build_slice(sys_dir, limit=5, window_seconds=900)
@@ -121,9 +147,94 @@ def test_openrca_bank_float_timestamps_and_metric_app_schema(tmp_path: Path) -> 
     inc = incidents[0]
     assert inc.root_service == "apache02"
     assert inc.alert_service == "tomcat01"
-    assert "mrt 12.0 -> 850.0" in inc.answer("read_metrics", "apache02")
+    assert "mrt 12 -> 850" in inc.answer("read_metrics", "apache02")
     assert "worker busy" in inc.answer("read_logs", "apache02")
     assert "tomcat01 calls: apache02" in inc.answer("list_dependencies", "tomcat01")
+
+
+def _make_busy_fixture(root: Path) -> Path:
+    """Two services with the same telemetry volume, far more than the per-service line budget; ``db`` is the root."""
+    sys_dir = root / "Bank"
+    _write_csv(
+        sys_dir / "record.csv",
+        ["timestamp", "component", "reason"],
+        [
+            {"timestamp": "1700001700", "component": "db", "reason": "high CPU usage"},
+            {"timestamp": "1700009000", "component": "db", "reason": "high CPU usage"},
+        ],
+    )
+    day = sys_dir / "telemetry" / "2023_11_14"
+    logs, metrics = [], []
+    for service in ("db", "web"):
+        for step in range(30):
+            ts = str(1700001000 + step * 20)
+            logs.append({"timestamp": ts, "cmdb_id": service, "value": f"{service} line {step}"})
+            for kpi in range(12):
+                value = str(step * (kpi + 1))
+                metrics.append({"timestamp": ts, "cmdb_id": service, "kpi_name": f"kpi{kpi:02d}", "value": value})
+    _write_csv(day / "log" / "logs.csv", ["timestamp", "cmdb_id", "value"], logs)
+    _write_csv(day / "metric" / "metrics.csv", ["timestamp", "cmdb_id", "kpi_name", "value"], metrics)
+    return sys_dir
+
+
+def test_every_service_gets_the_same_line_budget(tmp_path: Path) -> None:
+    (inc,) = openrca_slice.build_slice(_make_busy_fixture(tmp_path), window_seconds=900)
+    assert inc.root_service == "db" and inc.alert_service == "db"
+    for section, budget in (("METRICS", openrca_slice.METRICS_PER_SERVICE), ("LOGS", openrca_slice.LOGS_PER_SERVICE)):
+        per_service = {
+            service: sum(line.section == section and line.service == service for line in inc.lines)
+            for service in inc.services
+        }
+        assert per_service == {"db": budget, "web": budget}
+    assert "web line 29" in inc.answer("read_logs", "web") and "web line 21" not in inc.answer("read_logs", "web")
+
+
+def test_a_record_without_telemetry_in_its_window_is_passed_over(tmp_path: Path) -> None:
+    incidents = openrca_slice.build_slice(_make_busy_fixture(tmp_path), window_seconds=900)
+    assert [inc.window_start for inc in incidents] == ["2023-11-14T22:30:00Z"]
+
+
+def test_a_row_rebuilds_the_same_incident(tmp_path: Path) -> None:
+    (inc,) = openrca_slice.build_slice(_make_openrca_fixture(tmp_path), window_seconds=900)
+    row = json.loads(json.dumps(inc.to_row()))
+    assert openrca_slice.OpenRCAIncident.from_row(row) == inc
+    assert row["gold_evidence"] == [] and row["answer"] == "payment_db|oom"
+
+
+def test_rows_run_through_the_investigation_eval(tmp_path: Path) -> None:
+    (inc,) = openrca_slice.build_slice(_make_openrca_fixture(tmp_path), window_seconds=900)
+    rows_file = tmp_path / "rows.jsonl"
+    rows_file.write_text(json.dumps(inc.to_row()) + "\n", encoding="utf-8")
+    records, source = investigation_eval_local.load_openrca_records(rows_file)
+    assert source["n"] == 1 and source["source"] == openrca_slice.OPENRCA_REPO
+
+    def responder(conversation, tools, seed, turn):
+        if turn == 0:
+            call = {"name": "read_logs", "arguments": {"service": "payment_db"}}
+            return f"<tool_call>\n{json.dumps(call)}\n</tool_call>"
+        return "ROOT_CAUSE: \\boxed{payment_db|memory_leak_oom}\nEVIDENCE: L002\nWHY: The line shows it."
+
+    (episode,) = investigation_eval_local.run_split_seed(
+        investigation_eval_local.MockAgentBackend("scripted", responder), records, split="openrca", seed=0
+    )
+    tool_reply = next(message for message in episode["messages"] if message["role"] == "tool")
+    assert "OutOfMemoryError" in tool_reply["content"]
+    scores = episode["info"]["pager_scores"]
+    assert scores["exact_acc"] == 0.0 and scores["grounded_correct"] == 0.0
+    assert openrca_slice.names_root_service(episode)
+    wrong = {**episode, "info": {**episode["info"], "root_service": "checkout_api"}}
+    assert not openrca_slice.names_root_service(wrong)
+    assert episode["info"]["root_service"] == "payment_db"
+
+
+def test_the_openrca_split_and_its_rows_file_come_together(tmp_path: Path) -> None:
+    base = ["--model", "m", "--out", str(tmp_path)]
+    with pytest.raises(SystemExit):
+        investigation_eval_local.parse_args([*base, "--splits", "openrca"])
+    with pytest.raises(SystemExit):
+        investigation_eval_local.parse_args(
+            [*base, "--splits", "test", "--openrca_rows", str(tmp_path / "rows.jsonl")]
+        )
 
 
 if __name__ == "__main__":
