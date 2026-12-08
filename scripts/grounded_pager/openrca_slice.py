@@ -102,13 +102,14 @@ def _normalize_fault(raw: str) -> str:
 
 def _parse_ts(raw: str) -> int:
     text = raw.strip()
-    if text.isdigit():
-        value = int(text)
-        return value // 1000 if value > 10_000_000_000 else value
-    parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=UTC)
-    return int(parsed.timestamp())
+    try:
+        value = int(float(text))
+    except ValueError:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=UTC)
+        return int(parsed.timestamp())
+    return value // 1000 if value > 10_000_000_000 else value
 
 
 def _format_ts(epoch: int) -> str:
@@ -156,11 +157,19 @@ def _collect_window_telemetry(
             continue
         ts = _parse_ts(ts_raw)
         if start_ts <= ts <= end_ts:
-            svc = _normalize_service(row.get("cmdb_id") or row.get("service") or "unknown")
-            name = _normalize_service(row.get("kpi_name") or row.get("metric") or "kpi")
-            val = (row.get("value") or "").strip()
-            if val:
-                metrics_by_key[(svc, name)].append((ts, val))
+            svc = _normalize_service(row.get("cmdb_id") or row.get("service") or row.get("tc") or "unknown")
+            if "value" in row or "kpi_name" in row or "metric" in row:
+                name = _normalize_service(row.get("kpi_name") or row.get("metric") or "kpi")
+                val = (row.get("value") or "").strip()
+                if val:
+                    metrics_by_key[(svc, name)].append((ts, val))
+            else:
+                for col, raw_val in row.items():
+                    if col in {"timestamp", "time", "cmdb_id", "service", "tc"}:
+                        continue
+                    val = (raw_val or "").strip()
+                    if val:
+                        metrics_by_key[(svc, _normalize_service(col))].append((ts, val))
 
     metrics: list[tuple[str, str, str, str, str]] = []
     for (svc, name), series in sorted(metrics_by_key.items()):
@@ -212,14 +221,25 @@ def build_slice(data_dir: Path, limit: int = 20, window_seconds: int = 1800) -> 
         callers = [caller for caller, callee in edges if callee == root_svc]
         alert_service = callers[0] if callers else services[0]
 
+        selected_metrics = sorted(
+            metrics,
+            key=lambda item: (item[0] not in {root_svc, alert_service}, item[0], item[1]),
+        )[:MAX_LINES_PER_SECTION]
+        selected_metrics.sort(key=lambda item: (item[0], item[1]))
+        selected_logs = sorted(
+            logs,
+            key=lambda item: (item[1] not in {root_svc, alert_service}, item[0], item[1]),
+        )[:MAX_LINES_PER_SECTION]
+        selected_logs.sort(key=lambda item: (item[0], item[1]))
+
         numbered: list[OpenRCALine] = []
         line_num = 1
-        for svc, name, before, after, unit in metrics[:MAX_LINES_PER_SECTION]:
+        for svc, name, before, after, unit in selected_metrics:
             lid = f"L{line_num:03d}"
             line_num += 1
             suffix = f" {unit}".rstrip()
             numbered.append(OpenRCALine(lid, "METRICS", svc, f"{lid} {svc} {name} {before} -> {after}{suffix}"))
-        for ts, svc, msg in logs[:MAX_LINES_PER_SECTION]:
+        for ts, svc, msg in selected_logs:
             lid = f"L{line_num:03d}"
             line_num += 1
             numbered.append(OpenRCALine(lid, "LOGS", svc, f"{lid} {_format_ts(ts)} {svc} {msg}"))

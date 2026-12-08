@@ -1,0 +1,88 @@
+{
+  "schema": 1,
+  "decision_splits": ["gate", "heldout"],
+  "test_consulted_for_hardening": false,
+  "statement": "All generator hardening decisions were made exclusively using the gate and heldout splits and scripted baselines. The test split was never consulted during generator hardening.",
+  "versions": [
+    {
+      "generator_version": "1.1.0",
+      "commit": "9eb0b2f4",
+      "mode": "single-turn",
+      "notes": "Initial Grounded Pager single-turn generator; base Qwen3-4B-Instruct-2507 single-turn exact_acc was high (~84.7%), prompting v1.3.0 hardening."
+    },
+    {
+      "generator_version": "1.3.0",
+      "commit": "62badbf3",
+      "mode": "4-tool investigation (call_budget=8)",
+      "topology_n_services": "6..15 (gate median 10.5)",
+      "scripted_baselines": {
+        "gate_n100": {
+          "logs_in_order": 0.6800,
+          "metrics_only": 0.6700,
+          "deepest_failing": 0.4600,
+          "earliest_anomaly": 0.1900,
+          "alerting_only": 0.0000,
+          "random_most_common": 0.0000,
+          "read_everything_unbounded": 1.0000
+        },
+        "heldout_n200": {
+          "metrics_only": 0.7800,
+          "logs_in_order": 0.6150,
+          "deepest_failing": 0.2800,
+          "earliest_anomaly": 0.1550,
+          "alerting_only": 0.0000,
+          "random_most_common": 0.0000,
+          "read_everything_unbounded": 1.0000
+        }
+      },
+      "gate_1_verdict": "FAIL (8-call scripts > 0.40 exact ceiling; 8/10.5 prefix scan hit root 84% of the time and metric names were 1-to-1)"
+    },
+    {
+      "generator_version": "1.4.0",
+      "commit": "0ae2d1b0",
+      "mode": "4-tool investigation (call_budget=8)",
+      "topology_n_services": "22..26 (gate median 24.0, heldout median 25.0)",
+      "changes": [
+        "Increased topology.SIZE_RANGE to (22, 26) with 26 disjoint domains per pool and >=2-callee fanout on edge nodes",
+        "Raised LATE_FAULT_SHARE to 0.58 and always emitted late-fault metric spikes",
+        "Raised PRESSURE_SHARE to 0.85, DEPENDENCY_BLIP to 0.85 with healthy-callee error blips on victim callers, and added 2-3 bystander metric spikes"
+      ],
+      "scripted_baselines": {
+        "gate_n100": {
+          "logs_in_order": 0.3000,
+          "metrics_only": 0.2500,
+          "deepest_failing": 0.2200,
+          "earliest_anomaly": 0.1100,
+          "random_most_common": 0.0100,
+          "alerting_only": 0.0000,
+          "read_everything_unbounded": 1.0000
+        },
+        "heldout_n50": {
+          "logs_in_order": 0.3200,
+          "metrics_only": 0.3000,
+          "deepest_failing": 0.1400,
+          "earliest_anomaly": 0.0600,
+          "random_most_common": 0.0000,
+          "alerting_only": 0.0000,
+          "read_everything_unbounded": 1.0000
+        },
+        "heldout_n200": {
+          "logs_in_order": 0.3500,
+          "metrics_only": 0.3350,
+          "deepest_failing": 0.1500,
+          "earliest_anomaly": 0.0950,
+          "random_most_common": 0.0000,
+          "alerting_only": 0.0000,
+          "read_everything_unbounded": 1.0000
+        }
+      },
+      "frontier_reference": {
+        "model": "openai/gpt-oss-120b",
+        "seed": 0,
+        "gate_n100": {"grounded_correct": 0.2100, "exact_acc": 0.2800, "valid_tool_call_rate": 0.9964},
+        "heldout_n50": {"grounded_correct": 0.1000, "exact_acc": 0.1200, "valid_tool_call_rate": 1.0000}
+      },
+      "gate_1_verdict": "Scripted baselines PASS (< 0.40 exact); awaiting Qwen/Qwen3-4B-Instruct-2507 base measurement (item 4)"
+    }
+  ]
+}

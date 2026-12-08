@@ -84,5 +84,47 @@ def test_openrca_cli_writes_clean_jsonl(tmp_path: Path, monkeypatch: pytest.Monk
     assert injection_scan.scan_row(rows[0]) == []
 
 
+def test_openrca_bank_float_timestamps_and_metric_app_schema(tmp_path: Path) -> None:
+    sys_dir = tmp_path / "Bank"
+    _write_csv(
+        sys_dir / "record.csv",
+        ["timestamp", "component", "reason"],
+        [{"timestamp": "1614841020.0", "component": "apache02", "reason": "cpu_spike"}],
+    )
+    day = sys_dir / "telemetry" / "2021_03_04"
+    _write_csv(
+        day / "log" / "log_service.csv",
+        ["log_id", "timestamp", "cmdb_id", "log_name", "value"],
+        [
+            {"log_id": "1", "timestamp": "1614840900", "cmdb_id": "apache02", "log_name": "err", "value": "worker busy"},
+            {"log_id": "2", "timestamp": "1614840950", "cmdb_id": "tomcat01", "log_name": "warn", "value": "slow backend"},
+        ],
+    )
+    _write_csv(
+        day / "metric" / "metric_app.csv",
+        ["timestamp", "rr", "sr", "cnt", "mrt", "tc"],
+        [
+            {"timestamp": "1614840500", "rr": "99.0", "sr": "99.0", "cnt": "10", "mrt": "12.0", "tc": "apache02"},
+            {"timestamp": "1614841000", "rr": "45.0", "sr": "45.0", "cnt": "90", "mrt": "850.0", "tc": "apache02"},
+        ],
+    )
+    _write_csv(
+        day / "trace" / "trace_span.csv",
+        ["timestamp", "cmdb_id", "parent_id", "span_id", "trace_id", "duration"],
+        [
+            {"timestamp": "1614840910000", "cmdb_id": "tomcat01", "parent_id": "", "span_id": "s1", "trace_id": "t1", "duration": "900"},
+            {"timestamp": "1614840915000", "cmdb_id": "apache02", "parent_id": "s1", "span_id": "s2", "trace_id": "t1", "duration": "850"},
+        ],
+    )
+    incidents = openrca_slice.build_slice(sys_dir, limit=5, window_seconds=900)
+    assert len(incidents) == 1
+    inc = incidents[0]
+    assert inc.root_service == "apache02"
+    assert inc.alert_service == "tomcat01"
+    assert "mrt 12.0 -> 850.0" in inc.answer("read_metrics", "apache02")
+    assert "worker busy" in inc.answer("read_logs", "apache02")
+    assert "tomcat01 calls: apache02" in inc.answer("list_dependencies", "tomcat01")
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))
