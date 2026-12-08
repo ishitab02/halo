@@ -9,8 +9,6 @@ import pytest
 from scripts.grounded_pager import investigation_sft_data, openrca_slice, openrca_traces
 from tests.cpu.grounded_pager.test_openrca_slice import _write_csv
 
-pytestmark = pytest.mark.cpu
-
 
 def _rows(tmp_path: Path) -> list[dict]:
     """``db`` (the root) and ``web`` move sharply, ``cache`` does not; a second record's root is ``cache``."""
@@ -70,3 +68,7 @@ def test_traces_enter_the_sft_mix_with_their_own_provenance(tmp_path):
     assert meta["source"] == investigation_sft_data.OPENRCA_SOURCE
     assert meta["origin"] == openrca_slice.OPENRCA_REPO
     assert meta["teacher"] == openrca_traces.TRACE_LABEL and meta["license"] == openrca_slice.OPENRCA_LICENSE
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-v"]))

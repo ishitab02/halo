@@ -44,7 +44,11 @@ def test_name_pools_are_large_valid_and_disjoint():
 
 
 def test_only_training_splits_draw_from_pool_a():
-    assert {name for name, spec in task.SPLITS.items() if spec.name_pool == "a"} == {"train", "train_shared"}
+    assert {name for name, spec in task.SPLITS.items() if spec.name_pool == "a"} == {
+        "train",
+        "train_shared",
+        "train_metrics",
+    }
 
 
 @pytest.mark.parametrize("split", tuple(task.SPLITS))
@@ -60,7 +64,7 @@ def test_items_use_only_their_pool_and_families(split):
 
 
 def test_train_and_eval_share_no_pool_service_name():
-    training = ("train", "train_shared")
+    training = ("train", "train_shared", "train_metrics")
     train = {name for split in training for incident in _incidents(split) for name in incident.topology.services}
     train -= SHARED_INFRA
     for split in task.SPLITS:

@@ -82,7 +82,34 @@
         "gate_n100": {"grounded_correct": 0.2100, "exact_acc": 0.2800, "valid_tool_call_rate": 0.9964},
         "heldout_n50": {"grounded_correct": 0.1000, "exact_acc": 0.1200, "valid_tool_call_rate": 1.0000}
       },
-      "gate_1_verdict": "Scripted baselines PASS (< 0.40 exact); awaiting Qwen/Qwen3-4B-Instruct-2507 base measurement (item 4)"
+      "gate_1_verdict": "Scripted baselines PASS (< 0.40 exact); Qwen3-4B base measured at 0.0% gate / 1.3% heldout (below 10% floor; kept v1.4.0 difficulty and used teacher warm start)"
+    },
+    {
+      "generator_version": "1.5.0",
+      "commit": "7c6f7989",
+      "mode": "4-tool investigation (call_budget=8) + shared-store splits",
+      "changes": [
+        "Added train_shared (seeds 100,000+) and val_shared (seeds 910,000+) shared-store saturation splits; earlier splits fingerprinted identical"
+      ]
+    },
+    {
+      "generator_version": "1.6.0",
+      "commit": "pending",
+      "mode": "4-tool investigation (call_budget=8) + silent-log metric-led splits",
+      "changes": [
+        "Added train_metrics (seeds 200,000+) and val_metrics (seeds 920,000+) where the root writes no logs and is proven through metrics/events; earlier 7 splits fingerprinted bit-for-bit identical"
+      ],
+      "scripted_baselines": {
+        "val_metrics_n100": {
+          "metrics_only": 0.1800,
+          "logs_in_order": 0.0000,
+          "deepest_failing": 0.0000,
+          "earliest_anomaly": 0.0000,
+          "alerting_only": 0.0000,
+          "random_most_common": 0.0000,
+          "read_everything_unbounded": 0.7000
+        }
+      }
     }
   ]
 }

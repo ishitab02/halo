@@ -409,22 +409,34 @@ def _draw_root_mode(rng: random.Random) -> str:
     return LOUD if draw < QUIET_ROOT_SHARE + LOUD_ROOT_SHARE else NORMAL
 
 
-def _add_root_evidence(scene: Scene, family: FaultFamily, details: dict, mode: str, rng: random.Random) -> int:
-    """Add the gold records (diagnostic lines, trigger events, metric); return when the root first fails callers."""
-    count = rng.randint(5, 6) if mode == LOUD else rng.randint(1, 2) if mode == QUIET else rng.randint(2, 3)
-    first = scene.t0 + rng.randint(3, 45)
-    times = sorted([first] + [rng.randint(first, min(first + 300, scene.end - 20)) for _ in range(count - 1)])
-    diagnostics = family.diagnostics.of(scene.pool)
-    order = rng.sample(diagnostics, len(diagnostics))
-    if mode == NORMAL:
-        levels = [rng.choice((WARN, ERROR)) for _ in range(count)]
-        if ERROR not in levels:
-            levels[rng.randrange(count)] = ERROR
+def _add_root_evidence(
+    scene: Scene,
+    family: FaultFamily,
+    details: dict,
+    mode: str,
+    rng: random.Random,
+    *,
+    silent_logs: bool = False,
+) -> int:
+    """Add the gold records (diagnostic lines unless ``silent_logs``, trigger events, metric); return when the root
+    first fails callers."""
+    if not silent_logs:
+        count = rng.randint(5, 6) if mode == LOUD else rng.randint(1, 2) if mode == QUIET else rng.randint(2, 3)
+        first = scene.t0 + rng.randint(3, 45)
+        times = sorted([first] + [rng.randint(first, min(first + 300, scene.end - 20)) for _ in range(count - 1)])
+        diagnostics = family.diagnostics.of(scene.pool)
+        order = rng.sample(diagnostics, len(diagnostics))
+        if mode == NORMAL:
+            levels = [rng.choice((WARN, ERROR)) for _ in range(count)]
+            if ERROR not in levels:
+                levels[rng.randrange(count)] = ERROR
+        else:
+            levels = [WARN if mode == QUIET else ERROR] * count
+        for index, (at, level) in enumerate(zip(times, levels, strict=True)):
+            text = order[index % len(order)].format_map(details)
+            scene.logs.append(LogRecord(at, scene.root, level, text, ROOT, gold=True))
     else:
-        levels = [WARN if mode == QUIET else ERROR] * count
-    for index, (at, level) in enumerate(zip(times, levels, strict=True)):
-        text = order[index % len(order)].format_map(details)
-        scene.logs.append(LogRecord(at, scene.root, level, text, ROOT, gold=True))
+        first = scene.t0 + rng.randint(3, 45)
     effect = first
     for offset, phrasing in family.trigger_events(scene.pool, rng):
         scene.events.append(EventRecord(scene.t0 + offset, scene.root, phrasing.format_map(details), gold=True))
@@ -600,7 +612,7 @@ def _add_steady_metrics(scene: Scene, rng: random.Random) -> None:
     rng.shuffle(scene.metrics)
 
 
-def _add_background(scene: Scene, count: int, rng: random.Random) -> None:
+def _add_background(scene: Scene, count: int, rng: random.Random, *, skip_root: bool = False) -> None:
     """Add INFO traffic, some of it naming a dependency that is healthy at that moment. The root goes quiet once the
     fault starts, a victim once its symptoms begin."""
 
@@ -610,6 +622,8 @@ def _add_background(scene: Scene, count: int, rng: random.Random) -> None:
         return scene.victims[service].onset if service in scene.victims else scene.end
 
     hosts = scene.topology.of_kind(*LOGGING)
+    if skip_root:
+        hosts = tuple(host for host in hosts if host != scene.root)
     for _ in range(count):
         service = rng.choice(hosts)
         until = healthy_until(service)
@@ -659,7 +673,7 @@ def build_incident(split: str, seed: int) -> Incident:
     window = rng.randint(20, 40) * 60
     scene = Scene(topology, spec.name_pool, root, t0=rng.randint(window * 3 // 10, window // 2), end=window, hub=hub)
     mode = _draw_root_mode(rng)
-    effect = _add_root_evidence(scene, family, details, mode, rng)
+    effect = _add_root_evidence(scene, family, details, mode, rng, silent_logs=spec.silent_root_logs)
     _propagate(scene, family, effect + rng.randint(2, 10), rng)
     reached = list(scene.victims)
     if hub is not None:
@@ -698,7 +712,12 @@ def build_incident(split: str, seed: int) -> Incident:
     _add_baseline_events(scene, rng)
     _add_victim_metrics(scene, alert_victim, rng)
     _add_steady_metrics(scene, rng)
-    _add_background(scene, max(MIN_BACKGROUND_LINES, rng.randint(*TARGET_LINES) - scene.size()), rng)
+    _add_background(
+        scene,
+        max(MIN_BACKGROUND_LINES, rng.randint(*TARGET_LINES) - scene.size()),
+        rng,
+        skip_root=spec.silent_root_logs,
+    )
     bundle = _fit_bundle(scene, f"{alert_victim} {rng.choice(ALERT_SYMPTOMS)}", alert_at, rng)
 
     gold = [line.line_id for line in bundle.lines if line.record.gold]

@@ -74,5 +74,19 @@ def test_an_unsolved_investigation_is_not_kept():
     assert 0 < len(kept) < attempted
 
 
+def test_silent_root_log_incidents_are_solved_via_metrics():
+    first = task.SPLITS["train_metrics"].first_seed
+    kept, attempted = investigation_demonstrator.demonstrate("train_metrics", first, 60)
+    assert attempted == 60 and len(kept) >= 20
+    assert len({row["fault_family"] for row in kept}) >= 6
+    for row in kept:
+        incident = generate.build_incident("train_metrics", row["seed"])
+        scores = scoring.score_item(incident.item, row["messages"][-1]["content"])
+        assert scores["grounded_correct"] == 1.0 and scores["evidence_precision"] == 1.0
+        queried = _queried(row)
+        assert ("read_metrics", incident.item["root_service"]) in queried
+        assert len(queried) <= 8
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))

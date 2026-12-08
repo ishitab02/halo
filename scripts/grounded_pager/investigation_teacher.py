@@ -16,7 +16,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from scripts.grounded_pager import generate, investigation, investigation_eval_local, investigation_rows, task  # noqa: E402
 
-TEACHER_SPLITS = ("train", "train_shared")
+TEACHER_SPLITS = ("train", "train_shared", "train_metrics")
 TOOLS_FIELD = "tools"
 
 

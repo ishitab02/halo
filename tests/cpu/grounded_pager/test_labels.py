@@ -108,9 +108,13 @@ def test_gold_is_exactly_the_root_evidence(split):
 
         logs = [line.record for line in _lines(incident, render.LOGS)]
         gold_logs = [log for log in logs if log.gold]
-        assert gold_logs
-        assert gold_logs == [log for log in logs if log.service == root and log.t >= incident.t0]
-        assert all(log.role == render.ROOT and log.level != render.INFO for log in gold_logs)
+        if task.SPLITS[split].silent_root_logs:
+            assert not gold_logs
+            assert not any(log.service == root for log in logs)
+        else:
+            assert gold_logs
+            assert gold_logs == [log for log in logs if log.service == root and log.t >= incident.t0]
+            assert all(log.role == render.ROOT and log.level != render.INFO for log in gold_logs)
 
         events = [line.record for line in _lines(incident, render.EVENTS)]
         assert [event for event in events if event.gold] == [event for event in events if event.service == root]
@@ -285,6 +289,14 @@ def test_shared_dependency_incidents_leave_no_log_trail_to_the_root(split):
 
 def test_plain_splits_have_no_shared_dependency():
     assert all(incident.hub is None for split in ("train", "test", "heldout") for incident in _incidents(split))
+
+
+@pytest.mark.parametrize("split", ("train_metrics", "val_metrics"))
+def test_silent_root_log_splits_prove_root_via_metrics(split):
+    for incident in _incidents(split):
+        root = incident.item["root_service"]
+        assert not any(line.record.service == root for line in _lines(incident, render.LOGS))
+        assert any(line.record.gold and line.record.service == root for line in _lines(incident, render.METRICS))
 
 
 if __name__ == "__main__":

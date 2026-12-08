@@ -1,0 +1,300 @@
+{
+  "model": "openai/gpt-oss-120b",
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "call_budget": 8,
+  "max_turns": 12,
+  "batch_size": 16,
+  "omit_heldout_fault_names": false,
+  "sampling": {
+    "temperature": 0.7,
+    "top_p": 0.8,
+    "top_k": 20,
+    "max_new_tokens": 1024
+  },
+  "generator_version": "1.6.0",
+  "git_commit": "0e73e8afaa7848fcd48b1ac540a1208750e90a56",
+  "item_sources": {
+    "openrca": {
+      "source": "https://github.com/microsoft/OpenRCA",
+      "rows_file": "openrca_bank_raw.jsonl",
+      "n": 16
+    }
+  },
+  "wall_clock_seconds": 178.07,
+  "throughput_episodes_per_second": 0.27,
+  "runtime_estimate": {
+    "total_episodes": 48,
+    "batch_size": 16,
+    "assumed_model": "Qwen/Qwen3-4B-Instruct-2507 (bf16, sdpa)",
+    "cold_load_seconds": 90.0,
+    "h100_seconds": 210.0,
+    "h100_minutes": 3.5,
+    "h100_within_30m_budget": true,
+    "h200_seconds": 174.5,
+    "h200_minutes": 2.91,
+    "h200_within_30m_budget": true
+  },
+  "splits": {
+    "openrca": {
+      "n_items": 16,
+      "mean": {
+        "completed": 1.0,
+        "truncated": 0.0,
+        "used_tools": 1.0,
+        "tool_calls": 6.9375,
+        "queried_root": 0.1875,
+        "empty_turns_rate": 0.0833,
+        "length_capped_rate": 0.0417,
+        "valid_tool_call_rate": 1.0,
+        "tool_calls_per_correct_answer": null,
+        "tool_calls_per_grounded_correct": null,
+        "ungrounded_share": null,
+        "exact_acc": 0.0,
+        "grounded_correct": 0.0,
+        "format_ok": 0.9792,
+        "evidence_precision": 0.0,
+        "cited_unseen": 0.0
+      },
+      "std": {
+        "completed": 0.0,
+        "truncated": 0.0,
+        "used_tools": 0.0,
+        "tool_calls": 0.4507,
+        "queried_root": 0.0,
+        "empty_turns_rate": 0.0722,
+        "length_capped_rate": 0.0722,
+        "valid_tool_call_rate": 0.0,
+        "tool_calls_per_correct_answer": null,
+        "tool_calls_per_grounded_correct": null,
+        "ungrounded_share": null,
+        "exact_acc": 0.0,
+        "grounded_correct": 0.0,
+        "format_ok": 0.0361,
+        "evidence_precision": 0.0,
+        "cited_unseen": 0.0
+      },
+      "per_seed": {
+        "0": {
+          "n": 16,
+          "lost": [],
+          "completed": 1.0,
+          "truncated": 0.0,
+          "used_tools": 1.0,
+          "tool_calls": 7.3125,
+          "queried_root": 0.1875,
+          "empty_turns_rate": 0.125,
+          "length_capped_rate": 0.125,
+          "exact_acc": 0.0,
+          "grounded_correct": 0.0,
+          "format_ok": 1.0,
+          "evidence_precision": 0.0,
+          "cited_unseen": 0.0,
+          "total_tool_call_attempts": 117,
+          "total_valid_tool_calls": 117,
+          "valid_tool_call_rate": 1.0,
+          "tool_calls_per_correct_answer": null,
+          "tool_calls_per_grounded_correct": null,
+          "ungrounded_share": null,
+          "by_fault_family": {
+            "high_cpu_usage": {
+              "n": 2,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 6.5,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "high_disk_i_o_read_usage": {
+              "n": 1,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 7.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "high_jvm_cpu_load": {
+              "n": 3,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 7.6667,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "high_memory_usage": {
+              "n": 5,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 7.4,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "jvm_out_of_memory__oom__heap": {
+              "n": 4,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 7.25,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "network_latency": {
+              "n": 1,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 8.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            }
+          }
+        },
+        "1": {
+          "n": 16,
+          "lost": [],
+          "completed": 1.0,
+          "truncated": 0.0,
+          "used_tools": 1.0,
+          "tool_calls": 7.0625,
+          "queried_root": 0.1875,
+          "empty_turns_rate": 0.125,
+          "length_capped_rate": 0.0,
+          "exact_acc": 0.0,
+          "grounded_correct": 0.0,
+          "format_ok": 1.0,
+          "evidence_precision": 0.0,
+          "cited_unseen": 0.0,
+          "total_tool_call_attempts": 113,
+          "total_valid_tool_calls": 113,
+          "valid_tool_call_rate": 1.0,
+          "tool_calls_per_correct_answer": null,
+          "tool_calls_per_grounded_correct": null,
+          "ungrounded_share": null,
+          "by_fault_family": {
+            "high_cpu_usage": {
+              "n": 2,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 7.5,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "high_disk_i_o_read_usage": {
+              "n": 1,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 7.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "high_jvm_cpu_load": {
+              "n": 3,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 6.6667,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "high_memory_usage": {
+              "n": 5,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 7.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "jvm_out_of_memory__oom__heap": {
+              "n": 4,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 7.25,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "network_latency": {
+              "n": 1,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 7.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            }
+          }
+        },
+        "2": {
+          "n": 16,
+          "lost": [],
+          "completed": 1.0,
+          "truncated": 0.0,
+          "used_tools": 1.0,
+          "tool_calls": 6.4375,
+          "queried_root": 0.1875,
+          "empty_turns_rate": 0.0,
+          "length_capped_rate": 0.0,
+          "exact_acc": 0.0,
+          "grounded_correct": 0.0,
+          "format_ok": 0.9375,
+          "evidence_precision": 0.0,
+          "cited_unseen": 0.0,
+          "total_tool_call_attempts": 103,
+          "total_valid_tool_calls": 103,
+          "valid_tool_call_rate": 1.0,
+          "tool_calls_per_correct_answer": null,
+          "tool_calls_per_grounded_correct": null,
+          "ungrounded_share": null,
+          "by_fault_family": {
+            "high_cpu_usage": {
+              "n": 2,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 7.5,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "high_disk_i_o_read_usage": {
+              "n": 1,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 7.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "high_jvm_cpu_load": {
+              "n": 3,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 6.3333,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "high_memory_usage": {
+              "n": 5,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 5.4,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "jvm_out_of_memory__oom__heap": {
+              "n": 4,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 6.75,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "network_latency": {
+              "n": 1,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 8.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            }
+          }
+        }
+      }
+    }
+  }
+}

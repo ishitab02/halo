@@ -58,9 +58,10 @@ def investigate(opening_text: str, rng: random.Random, call_budget: int) -> Gene
     reply. ``rng`` orders the two evidence queries and picks the wording of the last line."""
     opening = investigation_baselines.parse_opening(opening_text)
     logs_of: dict[str, list[ParsedLog]] = {}
+    metrics_of: dict[str, list[ParsedMetric]] = {}
 
     def has_own_fault(service: str) -> bool:
-        return bool(investigation_baselines.infer_fault_from_records(logs_of[service], [], [])[1])
+        return bool(investigation_baselines.infer_fault_from_records(logs_of[service], metrics_of.get(service, []), [])[1])
 
     current, root, left = opening.alert_service, None, call_budget
     while left and root is None:
@@ -72,6 +73,12 @@ def investigate(opening_text: str, rng: random.Random, call_budget: int) -> Gene
         elif has_own_fault(current):
             root = current
         else:
+            if left and not any(log.level != "INFO" for log in logs_of[current]):
+                metrics_of[current] = investigation_baselines.parse_metrics((yield "read_metrics", current))
+                left -= 1
+                if has_own_fault(current):
+                    root = current
+                    break
             break
     if root is None and left:
         callers = investigation_baselines.parse_dependencies((yield "list_dependencies", current)).callers
@@ -84,6 +91,12 @@ def investigate(opening_text: str, rng: random.Random, call_budget: int) -> Gene
             if has_own_fault(caller):
                 root = caller
                 break
+            if left and not any(log.level != "INFO" for log in logs_of[caller]):
+                metrics_of[caller] = investigation_baselines.parse_metrics((yield "read_metrics", caller))
+                left -= 1
+                if has_own_fault(caller):
+                    root = caller
+                    break
     if root is None:
         cited = [log.line_id for log in logs_of[current] if log.level != "INFO"]
         why = f"{current} is the last service reached."
@@ -91,9 +104,10 @@ def investigate(opening_text: str, rng: random.Random, call_budget: int) -> Gene
             current, investigation_baselines.DEFAULT_MOST_COMMON_FAULT, cited, why
         )
 
-    metrics: list[ParsedMetric] = []
+    metrics: list[ParsedMetric] = list(metrics_of.get(root, ()))
     events: list[ParsedEvent] = []
-    for query in rng.sample(("read_events", "read_metrics"), 2):
+    followups = ("read_events",) if root in metrics_of else rng.sample(("read_events", "read_metrics"), 2)
+    for query in followups:
         if not left:
             break
         reply = yield query, root

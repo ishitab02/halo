@@ -136,5 +136,13 @@ def test_shared_dependency_incidents_are_a_teacher_source():
         investigation_teacher.build_records("train_shared", first, 5, ("disk_full",))
 
 
+def test_silent_metric_incidents_are_a_teacher_source():
+    first = task.SPLITS["train_metrics"].first_seed
+    records = investigation_teacher.build_records("train_metrics", first, 5)
+    assert [record["id"] for record in records] == [f"gp-train_metrics-{first + offset}" for offset in range(5)]
+    with pytest.raises(ValueError, match="not a training split"):
+        investigation_teacher.build_records("val_metrics", task.SPLITS["val_metrics"].first_seed, 1)
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))

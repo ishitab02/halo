@@ -45,5 +45,16 @@
     "format_ok": 0.917
   },
   "uniform_guess_over_29_services": 0.0345,
-  "note": "All three sft_v2 hits and all three sft_v3 hits are incidents whose root is ig01, the service named in the alert."
+  "note": "All three sft_v2 hits and all three sft_v3 hits are incidents whose root is ig01, the service named in the alert.",
+  "frontier_gpt_oss_120b_raw": {
+    "per_seed": [
+      0.0625,
+      0.125,
+      0.125
+    ],
+    "mean": 0.1042,
+    "hits": "5/48",
+    "queried_root": 0.1875,
+    "format_ok": 0.9792
+  }
 }
