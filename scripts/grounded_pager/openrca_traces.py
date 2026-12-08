@@ -29,16 +29,41 @@ WHY_TEMPLATES = (
     "{service} is where the metrics moved furthest: {facts}.",
     "The cited lines are {service}'s own metrics: {facts}.",
 )
+# Ordered most-specific first; first matching rule supplies the KPI substrings preferred as evidence.
+CAUSE_METRIC_HINTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
+    (("oom", "heap", "memory"), ("heap", "jvmmemory", "mem", "gc")),
+    (("jvm_cpu",), ("jvm_cpuload", "jvm_thread", "cpuload", "cpuutil", "cpu")),
+    (("cpu",), ("cpucpuutil", "cpuusertime", "singlecpuutil", "cpuload", "cpu")),
+    (("disk_space", "space"), ("filesystem", "fsused", "fsavail", "fsinode", "fs")),
+    (("disk", "i_o", "io"), ("dskread", "dskrtps", "dskwrite", "dsk", "cpuwio", "disk", "io")),
+    (("network", "packet", "latency", "delay", "loss"), ("net", "tcp", "packet", "bandwidth", "mrt", "rr", "sr")),
+    (("db", "conn"), ("mysql", "conn", "thread", "lock", "innodb", "session", "tnsping")),
+)
 
 
 def _overview_services(row: dict) -> list[str]:
     return [entry.split(" ", 1)[0] for entry in row["overview"]]
 
 
+def _cause_aligned_lines(lines: list[dict], fault: str) -> list[dict]:
+    """Prefer root metric lines whose KPI name matches the training record's cause domain, then pad with top movers."""
+    lower = fault.lower()
+    hints: tuple[str, ...] = ()
+    for keys, tokens in CAUSE_METRIC_HINTS:
+        if any(k in lower for k in keys):
+            hints = tokens
+            break
+    if not hints:
+        return lines[: task.MAX_EVIDENCE_IDS]
+    matched = [line for line in lines if any(hint in line["text"].lower() for hint in hints)]
+    others = [line for line in lines if line not in matched]
+    return (matched + others)[: task.MAX_EVIDENCE_IDS]
+
+
 def _final_reply(row: dict, rng: random.Random) -> str:
     root = row["root_service"]
-    cited = [line for line in row["lines"] if line["service"] == root and line["section"] == "METRICS"]
-    cited = cited[: task.MAX_EVIDENCE_IDS]
+    metric_lines = [line for line in row["lines"] if line["service"] == root and line["section"] == "METRICS"]
+    cited = _cause_aligned_lines(metric_lines, row["fault_family"])
     facts = "; ".join(line["text"].split(" ", 2)[2] for line in cited)
     why = rng.choice(WHY_TEMPLATES).format(service=root, facts=facts)
     return investigation_baselines.format_reply(root, row["fault_family"], [line["line_id"] for line in cited], why)

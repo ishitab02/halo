@@ -1,0 +1,112 @@
+{
+  "benchmark": "OpenRCA (https://github.com/microsoft/OpenRCA), Bank and Telecom systems",
+  "data_copy_used": "huggingface.co/datasets/cdreetz/OpenRCA (third-party mirror)",
+  "adapter": "scripts/grounded_pager/openrca_slice.py",
+  "trace_builder": "scripts/grounded_pager/openrca_traces.py",
+  "changes": [
+    "Replaced range-share/peak-z ranking with sustained excess z-deviation above SHARP_ZSCORE summed across the window so multi-tick faults outrank single-tick blips.",
+    "Updated overview to 2 count-led slots plus 3 peak-score slots (OVERVIEW_COUNT_SLOTS = 2) and raised METRICS_PER_SERVICE to 12.",
+    "Added Telecom CSV schema support (name/serviceName/startTime/dsName direct edges).",
+    "Added cause-aligned KPI evidence selection in openrca_traces.py with most-specific-first matching so JVM OOM heap cites memory/heap lines rather than CPU lines and disk space cites filesystem lines rather than disk I/O."
+  ],
+  "overview_recall": {
+    "bank_train_8days_n120": {
+      "first": "55/120",
+      "top3": "80/120",
+      "top5": "89/120",
+      "previous_v4_top5": "75/120"
+    },
+    "bank_test_2021_03_04_n16": {
+      "first": "8/16",
+      "top3": "12/16",
+      "top5": "16/16",
+      "previous_v4_top5": "13/16"
+    },
+    "telecom_zeroshot_n14": {
+      "days": [
+        "2020_04_11",
+        "2020_05_27"
+      ],
+      "first": "1/14",
+      "top3": "2/14",
+      "top5": "5/14",
+      "services_per_incident": "56-58"
+    }
+  },
+  "bank_cause_mismatch_analysis": {
+    "training_fault_counts_n120": {
+      "network_packet_loss": 32,
+      "high_cpu_usage": 31,
+      "network_latency": 26,
+      "high_disk_i_o_read_usage": 18,
+      "high_memory_usage": 5,
+      "high_disk_space_usage": 5,
+      "jvm_out_of_memory_oom_heap": 3,
+      "high_jvm_cpu_load": 0
+    },
+    "test_2021_03_04_fault_counts_n16": {
+      "high_memory_usage": 5,
+      "jvm_out_of_memory_oom_heap": 4,
+      "high_jvm_cpu_load": 3,
+      "high_cpu_usage": 2,
+      "network_latency": 1,
+      "high_disk_i_o_read_usage": 1
+    },
+    "findings": [
+      "75% (12/16) of Bank test day 2021_03_04 consists of JVM/memory faults that represent only 6.7% (8/120) of the 8 training days, including 0 training examples of high_jvm_cpu_load.",
+      "Raw top movers often surface secondary symptoms (GC CPU spikes during JVM OOM heap, cpuwio during disk I/O read, InnoDB lock waits during MySQL memory pressure).",
+      "Cause-aligned KPI evidence selection in openrca_traces.py ensures training traces cite memory/heap, filesystem, disk I/O, CPU, or network KPIs matching the record reason."
+    ]
+  },
+  "frontier_gpt_oss_120b_zeroshot": {
+    "bank_v2_n16_3seeds": {
+      "summary_file": "scripts/grounded_pager/results/frontier_gpt_oss_120b_openrca_bank_v2.json",
+      "root_component_per_seed": [
+        0.25,
+        0.1875,
+        0.375
+      ],
+      "root_component_hits": "13/48",
+      "root_component_mean": 0.2708,
+      "component_and_cause_hits": "3/48",
+      "component_and_cause_mean": 0.0625,
+      "queried_root": 0.5625,
+      "format_ok": 1.0,
+      "previous_raw_baseline": "5/48 root component, 0/48 exact, 0.1875 queried_root"
+    },
+    "telecom_n14_3seeds": {
+      "summary_file": "scripts/grounded_pager/results/frontier_gpt_oss_120b_openrca_telecom.json",
+      "root_component_per_seed": [
+        0.2143,
+        0.2857,
+        0.0714
+      ],
+      "root_component_hits": "8/42",
+      "root_component_mean": 0.1905,
+      "component_and_cause_hits": "6/42",
+      "component_and_cause_mean": 0.1429,
+      "queried_root": 0.3095,
+      "format_ok": 1.0
+    }
+  },
+  "sft_v5_dataset": {
+    "modal_volume_path": "grounded-pager-runs:/grounded-pager-data/investigation_sft_mixed_v5.jsonl",
+    "total_rows": 1287,
+    "task_rows": 1094,
+    "general_rows_ultrachat_200k": 193,
+    "injection_scan_findings": 0,
+    "contamination_vs_test_heldout_realworld_bankv2": {
+      "eval_rows": 396,
+      "exact_duplicate_pairs": 0,
+      "pairs_above_threshold": 0,
+      "max_jaccard_estimate": 0.046875
+    },
+    "contamination_vs_telecom": {
+      "eval_rows": 14,
+      "exact_duplicate_pairs": 0,
+      "pairs_above_threshold": 0,
+      "max_jaccard_estimate": 0.0
+    },
+    "training_status": "blocked_on_modal_payment_method: workspace ishitabhowmick1312 (profile halo123) returned InvalidError('Please add a payment method to use <GPU> GPU functions.') for H100/A100-80GB/A100-40GB/L40S/A10G/L4/T4"
+  }
+}

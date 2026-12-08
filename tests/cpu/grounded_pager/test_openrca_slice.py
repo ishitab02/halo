@@ -291,5 +291,67 @@ def test_rows_carry_the_systems_cause_names_in_their_own_prompt(tmp_path: Path) 
     assert episode["info"]["pager_scores"]["exact_acc"] == 1.0
 
 
+def test_openrca_telecom_schema_names_and_direct_edges(tmp_path: Path) -> None:
+    sys_dir = tmp_path / "Telecom"
+    _write_csv(
+        sys_dir / "record.csv",
+        ["level", "reason", "component", "timestamp", "datetime"],
+        [{"level": "service", "reason": "CPU fault", "component": "docker_003", "timestamp": "1586535000", "datetime": "2020-04-11"}],
+    )
+    day = sys_dir / "telemetry" / "2020_04_11"
+    _write_csv(
+        day / "metric" / "metric_container.csv",
+        ["itemid", "name", "bomc_id", "timestamp", "value", "cmdb_id"],
+        [
+            {"itemid": "1", "name": "cpu_util", "bomc_id": "Z1", "timestamp": "1586534500000", "value": "12.0", "cmdb_id": "docker_003"},
+            {"itemid": "1", "name": "cpu_util", "bomc_id": "Z1", "timestamp": "1586535100000", "value": "98.5", "cmdb_id": "docker_003"},
+        ],
+    )
+    _write_csv(
+        day / "trace" / "trace_span.csv",
+        ["callType", "startTime", "elapsedTime", "success", "traceId", "id", "pid", "cmdb_id", "dsName", "serviceName"],
+        [
+            {"callType": "JDBC", "startTime": "1586534800000", "elapsedTime": "5.0", "success": "True", "traceId": "t1", "id": "s1", "pid": "", "cmdb_id": "docker_003", "dsName": "db_003", "serviceName": ""},
+        ],
+    )
+    (inc,) = openrca_slice.build_slice(sys_dir, limit=5, window_seconds=1800)
+    assert inc.root_service == "docker_003" and inc.fault_label == "cpu_fault"
+    assert "cpu_util 12 -> 98.5" in inc.answer("read_metrics", "docker_003")
+    assert "docker_003 calls: db_003" in inc.answer("list_dependencies", "docker_003")
+
+
+def test_sustained_anomaly_outranks_single_tick_blip(tmp_path: Path) -> None:
+    """A sustained multi-tick fault must outrank a one-tick rare blip whose single-point z-score is higher."""
+    sys_dir = tmp_path / "Bank"
+    _write_csv(
+        sys_dir / "record.csv",
+        ["timestamp", "component", "reason"],
+        [{"timestamp": "1700003000", "component": "app01", "reason": "high CPU usage"}],
+    )
+    rows = []
+    # 120 baseline ticks outside the window (1700002800..1700004600) plus 10 ticks inside it.
+    for tick in range(120):
+        ts = str(1699900000 + tick * 60)
+        rows.append({"timestamp": ts, "cmdb_id": "app01", "kpi_name": "cpu_util", "value": "10.0"})
+        rows.append({"timestamp": ts, "cmdb_id": "app01", "kpi_name": "disk_blip", "value": "0.0"})
+        rows.append({"timestamp": ts, "cmdb_id": "noisy01", "kpi_name": "rare_blip", "value": "0.0"})
+    for tick in range(10):
+        ts = str(1700002900 + tick * 60)
+        cpu = "95.0" if 2 <= tick <= 7 else "10.0"
+        blip = "0.01" if tick == 5 else "0.0"
+        rows.append({"timestamp": ts, "cmdb_id": "app01", "kpi_name": "cpu_util", "value": cpu})
+        rows.append({"timestamp": ts, "cmdb_id": "app01", "kpi_name": "disk_blip", "value": blip})
+        rows.append({"timestamp": ts, "cmdb_id": "noisy01", "kpi_name": "rare_blip", "value": blip})
+    _write_csv(
+        sys_dir / "telemetry" / "2023_11_14" / "metric" / "m.csv",
+        ["timestamp", "cmdb_id", "kpi_name", "value"],
+        rows,
+    )
+    (inc,) = openrca_slice.build_slice(sys_dir, window_seconds=1800)
+    app_metrics = inc.answer("read_metrics", "app01").splitlines()
+    assert "cpu_util" in app_metrics[0]
+    assert inc.overview[0].startswith("app01 ")
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))

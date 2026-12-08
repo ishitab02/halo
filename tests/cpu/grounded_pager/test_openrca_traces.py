@@ -70,5 +70,27 @@ def test_traces_enter_the_sft_mix_with_their_own_provenance(tmp_path):
     assert meta["teacher"] == openrca_traces.TRACE_LABEL and meta["license"] == openrca_slice.OPENRCA_LICENSE
 
 
+def test_cause_aligned_lines_prefers_matching_kpi_domain():
+    lines = [
+        {"line_id": "L001", "text": "L001 mg02 jvm_operating_system_7779_jvm_jvm_cpuload 0.1 -> 25.3"},
+        {"line_id": "L002", "text": "L002 mg02 oslinux_cpu_cpu_cpuusertime 25 -> 50"},
+        {"line_id": "L003", "text": "L003 mg02 jvm_memory_7779_jvm_memory_heapmemoryusage 25 -> 88"},
+        {"line_id": "L004", "text": "L004 mg02 oslinux_memory_nocachememperc 10 -> 92"},
+    ]
+    chosen = openrca_traces._cause_aligned_lines(lines, "jvm_out_of_memory_oom_heap")
+    assert [line["line_id"] for line in chosen[:2]] == ["L003", "L004"]
+
+
+def test_cause_aligned_lines_separates_disk_space_from_disk_io():
+    lines = [
+        {"line_id": "L001", "text": "L001 ig02 oslinux_localdisk_sdb_dskread 0 -> 12000"},
+        {"line_id": "L002", "text": "L002 ig02 oslinux_filesystem_tomcat_fsusedspace 7000 -> 42000"},
+    ]
+    space_chosen = openrca_traces._cause_aligned_lines(lines, "high_disk_space_usage")
+    io_chosen = openrca_traces._cause_aligned_lines(lines, "high_disk_i_o_read_usage")
+    assert space_chosen[0]["line_id"] == "L002"
+    assert io_chosen[0]["line_id"] == "L001"
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))

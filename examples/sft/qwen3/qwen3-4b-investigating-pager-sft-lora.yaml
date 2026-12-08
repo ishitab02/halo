@@ -11,7 +11,7 @@ model_name_or_path: Qwen/Qwen3-4B-Instruct-2507
 
 # --- Dataset ---
 dataset:
-- grounded-pager-data/investigation_sft_mixed_v4.jsonl
+- grounded-pager-data/investigation_sft_mixed_v5.jsonl
 conversation_field: messages
 tools_field: tools
 assistant_message_template: "<|im_start|>assistant\n"

@@ -6,6 +6,7 @@ import argparse
 import csv
 import hashlib
 import json
+import math
 import re
 import sys
 from collections import defaultdict
@@ -23,15 +24,21 @@ from scripts.grounded_pager import investigation, scoring, task  # noqa: E402
 OPENRCA_REPO = "https://github.com/microsoft/OpenRCA"
 OPENRCA_LICENSE = "MIT (code) / CC-BY-SA-4.0 (telemetry)"
 OPENRCA_SPLIT = "openrca"
-METRICS_PER_SERVICE = 8
+METRICS_PER_SERVICE = 12
 LOGS_PER_SERVICE = 8
 MAX_LOG_CHARS = 240
 # A metric whose whole range is under this share of its magnitude is float noise, not movement.
 MIN_RELATIVE_RANGE = 0.01
-# A metric that crossed more than this share of its whole range inside the window counts as a sharp move.
+# Larger telemetry series use day-wide z-scores so 0->1 blips and 1% quantization noise do not outrank real spikes.
+ZSCORE_MIN_SAMPLES = 10
+ZSCORE_MIN_RELATIVE_RANGE = 0.05
+ZSCORE_MIN_RANGE_SHARE = 0.25
+SHARP_ZSCORE = 3.0
+# A metric that crossed more than this share of its whole range inside the window counts as a sharp move (small series).
 SHARP_MOVE_SHARE = 0.5
 OVERVIEW_SERVICES = 5
-_ID_COLUMNS = frozenset({"timestamp", "time", "cmdb_id", "service", "tc"})
+OVERVIEW_COUNT_SLOTS = 2
+_ID_COLUMNS = frozenset({"timestamp", "time", "startTime", "cmdb_id", "service", "serviceName", "tc", "itemid", "bomc_id"})
 
 
 def system_prompt(faults: tuple[str, ...]) -> str:
@@ -148,9 +155,10 @@ class _Window:
     logs: dict[str, list[tuple[int, str]]] = field(default_factory=lambda: defaultdict(list))
     span_service: dict[str, str] = field(default_factory=dict)
     span_parent: dict[str, str] = field(default_factory=dict)
+    direct_edges: set[tuple[str, str]] = field(default_factory=set)
 
     def edges(self) -> list[tuple[str, str]]:
-        found = set()
+        found = set(self.direct_edges)
         for span, parent in self.span_parent.items():
             caller, callee = self.span_service.get(parent), self.span_service[span]
             if caller is not None and caller != callee:
@@ -213,10 +221,12 @@ def _record_fault(record: dict[str, str]) -> str:
 
 
 def _metric_points(row: dict[str, str]) -> Iterator[tuple[str, str, float]]:
-    """``(service, kpi, value)`` of one metric row, in the long (``kpi_name``, ``value``) or the wide layout."""
-    service = _normalize_service(row.get("cmdb_id") or row.get("service") or row.get("tc") or "unknown")
-    if "value" in row or "kpi_name" in row or "metric" in row:
-        pairs = [(row.get("kpi_name") or row.get("metric") or "kpi", row.get("value") or "")]
+    """``(service, kpi, value)`` of one metric row, in the long (``kpi_name``/``name``, ``value``) or wide layout."""
+    service = _normalize_service(
+        row.get("cmdb_id") or row.get("service") or row.get("serviceName") or row.get("tc") or "unknown"
+    )
+    if "value" in row or "kpi_name" in row or "metric" in row or "name" in row:
+        pairs = [(row.get("kpi_name") or row.get("name") or row.get("metric") or "kpi", row.get("value") or "")]
     else:
         pairs = [(column, value or "") for column, value in row.items() if column not in _ID_COLUMNS]
     for name, raw in pairs:
@@ -226,11 +236,36 @@ def _metric_points(row: dict[str, str]) -> Iterator[tuple[str, str, float]]:
             continue
 
 
+@dataclass
+class _MetricStats:
+    """Running min, max and Welford mean/M2 for one ``(service, metric)`` across all telemetry read."""
+
+    low: float
+    high: float
+    count: int = 0
+    mean: float = 0.0
+    m2: float = 0.0
+
+    def update(self, value: float) -> None:
+        if value < self.low:
+            self.low = value
+        if value > self.high:
+            self.high = value
+        self.count += 1
+        delta = value - self.mean
+        self.mean += delta / self.count
+        self.m2 += delta * (value - self.mean)
+
+    @property
+    def std(self) -> float:
+        return math.sqrt(self.m2 / (self.count - 1)) if self.count > 1 else 0.0
+
+
 def _collect_telemetry(
     data_dir: Path, windows: dict[int, _Window], window_seconds: int
-) -> dict[tuple[str, str], tuple[float, float]]:
+) -> dict[tuple[str, str], _MetricStats]:
     """Fills ``windows`` (keyed by window start) from every telemetry file in one pass each, and returns each
-    metric's lowest and highest value over all the data read."""
+    metric's day-wide range and Welford moments over all the data read."""
     telemetry_root = data_dir / "telemetry"
     if not telemetry_root.is_dir():
         raise FileNotFoundError(f"OpenRCA telemetry/ directory not found under {data_dir}")
@@ -238,64 +273,113 @@ def _collect_telemetry(
     def window_of(raw_ts: str) -> _Window | None:
         return windows.get(_parse_ts(raw_ts) // window_seconds * window_seconds) if raw_ts else None
 
-    spread: dict[tuple[str, str], tuple[float, float]] = {}
+    stats: dict[tuple[str, str], _MetricStats] = {}
     for row in _iter_csv_rows(list(telemetry_root.glob("*/metric/*.csv"))):
-        raw_ts = row.get("timestamp") or row.get("time") or ""
+        raw_ts = row.get("timestamp") or row.get("time") or row.get("startTime") or ""
         if not raw_ts:
             continue
         window = window_of(raw_ts)
         for service, name, value in _metric_points(row):
-            low, high = spread.get((service, name), (value, value))
-            spread[(service, name)] = (min(low, value), max(high, value))
+            key = (service, name)
+            entry = stats.get(key)
+            if entry is None:
+                entry = _MetricStats(low=value, high=value)
+                stats[key] = entry
+            entry.update(value)
             if window is not None:
-                window.metrics[(service, name)].append((_parse_ts(raw_ts), value))
+                window.metrics[key].append((_parse_ts(raw_ts), value))
     for row in _iter_csv_rows(list(telemetry_root.glob("*/log/*.csv"))):
-        window = window_of(row.get("timestamp") or row.get("time") or "")
+        raw_ts = row.get("timestamp") or row.get("time") or ""
+        window = window_of(raw_ts)
         message = (row.get("value") or row.get("message") or row.get("log") or "").strip()
         if window is not None and message:
             service = _normalize_service(row.get("cmdb_id") or row.get("service") or "unknown")
-            window.logs[service].append((_parse_ts(row.get("timestamp") or row.get("time")), message))
+            window.logs[service].append((_parse_ts(raw_ts), message))
     for row in _iter_csv_rows(list(telemetry_root.glob("*/trace/*.csv"))):
-        window = window_of(row.get("timestamp") or row.get("start_time") or "")
-        span = (row.get("span_id") or "").strip()
-        service = _normalize_service(row.get("cmdb_id") or row.get("service") or "")
+        window = window_of(row.get("timestamp") or row.get("start_time") or row.get("startTime") or "")
+        span = (row.get("span_id") or row.get("id") or "").strip()
+        service = _normalize_service(row.get("cmdb_id") or row.get("service") or row.get("serviceName") or "")
         if window is not None and span and service != "unknown_svc":
             window.span_service[span] = service
-            parent = (row.get("parent_span") or row.get("parent_id") or "").strip()
+            parent = (row.get("parent_span") or row.get("parent_id") or row.get("pid") or "").strip()
             if parent:
                 window.span_parent[span] = parent
-    return spread
+            downstream = _normalize_service(row.get("dsName") or "")
+            if downstream != "unknown_svc" and downstream != service:
+                window.direct_edges.add((service, downstream))
+    return stats
 
 
 def _metric_moves(
-    window: _Window, service: str, spread: dict[tuple[str, str], tuple[float, float]]
-) -> list[tuple[float, str, float, float]]:
-    """The service's metrics as ``(-share, name, first, extreme)``, largest move first: ``share`` is the distance
-    from the window's first value to the value farthest from it, over the metric's whole range."""
+    window: _Window, service: str, stats: dict[tuple[str, str], _MetricStats]
+) -> list[tuple[float, bool, str, float, float]]:
+    """The service's metrics as ``(-score, is_sharp, name, first, extreme)``, sharpest anomaly first. Large telemetry
+    series use day-wide z-scores (filtering tiny quantization and binary 0/1 blips); short series fall back to
+    window range share."""
     ranked = []
     for (owner, name), series in window.metrics.items():
-        low, high = spread[(owner, name)]
-        if owner != service or high - low <= MIN_RELATIVE_RANGE * max(abs(high), abs(low)):
+        if owner != service:
             continue
+        entry = stats[(owner, name)]
+        span = entry.high - entry.low
+        scale = max(abs(entry.high), abs(entry.low))
         series.sort()
         first = series[0][1]
-        extreme = max((value for _, value in series), key=lambda value: abs(value - first))
-        ranked.append((-abs(extreme - first) / (high - low), name, first, extreme))
+        if entry.count >= ZSCORE_MIN_SAMPLES:
+            if span <= ZSCORE_MIN_RELATIVE_RANGE * scale:
+                continue
+            if entry.low == 0.0 and entry.high <= 1.0 and all(val in (0.0, 1.0) for _, val in series):
+                continue
+            std = entry.std
+            if std <= 1e-9:
+                continue
+            extreme = max(
+                (val for _, val in series),
+                key=lambda val: (abs(val - entry.mean), abs(val - first)),
+            )
+            share = abs(extreme - first) / span
+            if share < ZSCORE_MIN_RANGE_SHARE:
+                continue
+            zs = [abs(val - entry.mean) / std for _, val in series]
+            excess_z = sum(z - SHARP_ZSCORE for z in zs if z > SHARP_ZSCORE)
+            magnitude = SHARP_ZSCORE + excess_z if excess_z > 0.0 else max(zs)
+            ranked.append((-magnitude, magnitude > SHARP_ZSCORE, name, first, extreme))
+        else:
+            if span <= MIN_RELATIVE_RANGE * scale:
+                continue
+            extreme = max((val for _, val in series), key=lambda val: abs(val - first))
+            share = abs(extreme - first) / span
+            ranked.append((-share, share > SHARP_MOVE_SHARE, name, first, extreme))
     return sorted(ranked)
 
 
-def _metric_lines(moves: list[tuple[float, str, float, float]], service: str) -> list[str]:
+def _metric_lines(moves: list[tuple[float, bool, str, float, float]], service: str) -> list[str]:
     return [
         f"{service} {name} {_format_value(first)} -> {_format_value(extreme)}"
-        for _, name, first, extreme in moves[:METRICS_PER_SERVICE]
+        for _, _, name, first, extreme in moves[:METRICS_PER_SERVICE]
     ]
 
 
-def _overview(moves: dict[str, list[tuple[float, str, float, float]]]) -> tuple[str, ...]:
-    """The ``OVERVIEW_SERVICES`` services with the most sharp moves, each as ``<service> <sharp> of <metrics>``."""
-    sharp = {service: sum(-share > SHARP_MOVE_SHARE for share, *_ in ranked) for service, ranked in moves.items()}
-    top = sorted((service for service in sharp if sharp[service]), key=lambda service: (-sharp[service], service))
-    return tuple(f"{service} {sharp[service]} of {len(moves[service])}" for service in top[:OVERVIEW_SERVICES])
+def _overview(moves: dict[str, list[tuple[float, bool, str, float, float]]]) -> tuple[str, ...]:
+    """The ``OVERVIEW_SERVICES`` services with the sharpest anomalies: the top ``OVERVIEW_COUNT_SLOTS`` by count of
+    sharp moves plus remaining slots filled by peak single-metric anomaly score so single-KPI components are not
+    crowded out by high-KPI hosts. Each entry reads ``<service> <sharp> of <metrics>``."""
+    sharp = {service: sum(is_sharp for _, is_sharp, *_ in ranked) for service, ranked in moves.items()}
+    top_score = {service: sum(-score for score, *_ in ranked[:OVERVIEW_SERVICES]) for service, ranked in moves.items()}
+    peak_score = {service: (-ranked[0][0] if ranked else 0.0) for service, ranked in moves.items()}
+    by_count = sorted(
+        (service for service in sharp if sharp[service]),
+        key=lambda service: (-sharp[service], -top_score[service], service),
+    )
+    by_peak = sorted(
+        (service for service in sharp if sharp[service]),
+        key=lambda service: (-peak_score[service], -sharp[service], service),
+    )
+    chosen: list[str] = list(by_count[:OVERVIEW_COUNT_SLOTS])
+    for service in (*by_peak, *by_count[OVERVIEW_COUNT_SLOTS:]):
+        if service not in chosen and len(chosen) < OVERVIEW_SERVICES:
+            chosen.append(service)
+    return tuple(f"{service} {sharp[service]} of {len(moves[service])}" for service in chosen)
 
 
 def _log_lines(window: _Window, service: str) -> list[str]:
@@ -308,7 +392,7 @@ def _build_incident(
     index: int,
     record: dict[str, str],
     window: _Window,
-    spread: dict[tuple[str, str], tuple[float, float]],
+    stats: dict[tuple[str, str], _MetricStats],
     faults: tuple[str, ...],
 ) -> OpenRCAIncident | None:
     """The incident of one record, or ``None`` when its window holds no telemetry of the root service. Nothing shown
@@ -323,7 +407,7 @@ def _build_incident(
         return None
     callees = {callee for _, callee in edges}
     entries = sorted({caller for caller, _ in edges} - callees)
-    moves = {service: _metric_moves(window, service, spread) for service in services}
+    moves = {service: _metric_moves(window, service, stats) for service in services}
     numbered: list[OpenRCALine] = []
     for section, lines_of in (
         ("METRICS", lambda name: _metric_lines(moves[name], name)),
