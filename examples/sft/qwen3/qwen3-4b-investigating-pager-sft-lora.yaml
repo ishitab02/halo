@@ -1,0 +1,64 @@
+# SFT: Qwen3-4B LoRA warm start for the Investigating Pager, on teacher investigations kept only when the final reply
+# is grounded-correct and well formatted, plus a seeded 15% slice of general chat to hold general ability. Both live in
+# one file: Halo refuses to concatenate a tool-call `messages` column with a plain chat one, since their types differ.
+# Investigation rows: {"messages": [system, user, assistant tool_calls, tool, ..., assistant reply], "tools": [...]};
+# the loss covers the assistant turns only, never the tool replies. Built by scripts/grounded_pager/investigation_teacher.py.
+# Launch: modal run scripts/grounded_pager/modal_training.py::main --method sft --config <this config> --run-name <name>
+# See agent-docs/training-methods/sft.md and agent-docs/data/dataset-formats.md.
+
+# --- Model ---
+model_name_or_path: Qwen/Qwen3-4B-Instruct-2507
+
+# --- Dataset ---
+dataset:
+- grounded-pager-data/investigation_sft_mixed.jsonl
+conversation_field: messages
+tools_field: tools
+assistant_message_template: "<|im_start|>assistant\n"
+test_size: 0.02
+
+# --- LoRA ---
+use_peft: true
+lora_r: 64
+lora_alpha: 128
+lora_target_modules:
+- q_proj
+- k_proj
+- v_proj
+- o_proj
+- gate_proj
+- up_proj
+- down_proj
+
+# --- Training ---
+per_device_train_batch_size: 4
+per_device_eval_batch_size: 4
+num_train_epochs: 2.0
+gradient_accumulation_steps: 4
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 16
+seed: 42
+
+# --- Sequence Length & Packing ---
+# A conversation over max_length is dropped, never cut; packed Qwen3 documents stay isolated.
+max_length: 6144
+packing: true
+
+# --- Output ---
+output_dir: checkpoints/investigating-pager-sft-lora
+save_strategy: epoch
+eval_strategy: epoch
+save_total_limit: 2
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 1
+logging_first_step: true
+log_decoded_samples: true
+report_to: none
+
+# --- Data ---
+dataloader_num_workers: 4

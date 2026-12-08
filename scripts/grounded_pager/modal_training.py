@@ -15,6 +15,7 @@ CHECKPOINT_ROOT = f"{VOLUME_ROOT}/checkpoints"
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 CONFIGS = (
     "examples/sft/qwen3/qwen3-4b-grounded-pager-sft-lora.yaml",
+    "examples/sft/qwen3/qwen3-4b-investigating-pager-sft-lora.yaml",
     "examples/grpo/offline/qwen3/qwen3-4b-grounded-pager-offline.yaml",
     "examples/grpo/online/whitecircle/qwen3-4b-grounded-pager-whitecircle.yaml",
 )

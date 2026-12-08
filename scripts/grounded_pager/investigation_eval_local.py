@@ -11,10 +11,11 @@ import os
 import re
 import sys
 import time
+import urllib.error
 import urllib.request
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -54,6 +55,9 @@ INVESTIGATION_SAMPLING = pager_eval.Sampling(
     max_new_tokens=DEFAULT_MAX_NEW_TOKENS,
 )
 VALID_TOOL_NAMES = frozenset(query.name for query in investigation.QUERIES)
+REQUEST_ATTEMPTS = 5
+RETRY_STATUS_CODES = frozenset({429, 500, 502, 503, 504})
+RETRY_BACKOFF_SECONDS = 2.0
 
 # Matches Halo's NativeToolUseEnvironment / TurnRecoveryMixin recovery messages.
 LENGTH_CUTOFF_NUDGE = (
@@ -106,6 +110,7 @@ class TurnOutput:
     thinking: str | None = None
     finish_reason: str = "stop"
     completion_tokens: int = 0
+    prompt_tokens: int = 0
 
 
 class AgentBackend(Protocol):
@@ -349,7 +354,9 @@ def _parse_bundle_into_investigation(item: dict) -> investigation.Investigation:
     if isinstance(item.get("topology"), dict) and isinstance(item["topology"].get("kinds"), dict):
         for svc, kind in item["topology"]["kinds"].items():
             kinds[str(svc)] = str(kind)
-    return investigation.Investigation(Topology(kinds=kinds, edges=tuple(edges), consumer=None), Bundle(bundle_text, tuple(numbered)))
+    return investigation.Investigation(
+        Topology(kinds=kinds, edges=tuple(edges), consumer=None), Bundle(bundle_text, tuple(numbered))
+    )
 
 
 def open_investigation_from_record(record: dict) -> tuple[dict, investigation.Investigation]:
@@ -515,6 +522,7 @@ class _EpisodeState:
     final_response: str = ""
     generations: int = 0
     completion_tokens: int = 0
+    prompt_tokens: int = 0
     empty_turns: int = 0
     length_cutoff_turns: int = 0
     length_cutoff_in_call_turns: int = 0
@@ -539,6 +547,7 @@ def _step_episode(
 ) -> None:
     state.generations += 1
     state.completion_tokens += turn_out.completion_tokens
+    state.prompt_tokens += turn_out.prompt_tokens
     assistant_msg: dict[str, Any] = {"role": "assistant", "content": turn_out.content}
     if turn_out.tool_calls:
         assistant_msg["tool_calls"] = turn_out.tool_calls[:max_tool_calls_per_turn]
@@ -674,6 +683,7 @@ def run_split_seed(
                         "generations": state.generations,
                         "tool_calls": state.calls_used,
                         "completion_tokens": state.completion_tokens,
+                        "prompt_tokens": state.prompt_tokens,
                         "length_capped": state.length_cutoff_turns > 0,
                         "empty_turns": state.empty_turns,
                         "length_cutoff_turns": state.length_cutoff_turns,
@@ -876,6 +886,28 @@ class OpenAIAgentBackend:
     def _complete(
         self, conversation: list[dict[str, Any]], tools: list[dict[str, Any]], seed: int, turn: int
     ) -> TurnOutput:
+        turn_out, usage = self._request_turn(conversation, tools, seed, turn)
+        return replace(turn_out, prompt_tokens=int(usage.get("prompt_tokens") or 0))
+
+    def _post(self, payload: bytes) -> dict[str, Any]:
+        """POST with retries on a rate limit, a server error or a dropped connection; the last failure raises."""
+        for attempt in range(REQUEST_ATTEMPTS):
+            request = urllib.request.Request(self.url, data=payload, headers=self.headers)
+            try:
+                with urllib.request.urlopen(request, timeout=pager_eval.REQUEST_TIMEOUT_SECONDS) as response:
+                    return json.load(response)
+            except urllib.error.HTTPError as error:
+                if error.code not in RETRY_STATUS_CODES or attempt + 1 == REQUEST_ATTEMPTS:
+                    raise
+            except (urllib.error.URLError, TimeoutError):
+                if attempt + 1 == REQUEST_ATTEMPTS:
+                    raise
+            time.sleep(RETRY_BACKOFF_SECONDS * 2**attempt)
+        raise AssertionError("unreachable")
+
+    def _request_turn(
+        self, conversation: list[dict[str, Any]], tools: list[dict[str, Any]], seed: int, turn: int
+    ) -> tuple[TurnOutput, dict[str, Any]]:
         body: dict[str, Any] = {
             "model": self.model_name,
             "messages": conversation,
@@ -886,9 +918,7 @@ class OpenAIAgentBackend:
             "max_tokens": self.sampling.max_new_tokens,
             "seed": seed,
         }
-        request = urllib.request.Request(self.url, data=json.dumps(body).encode(), headers=self.headers)
-        with urllib.request.urlopen(request, timeout=pager_eval.REQUEST_TIMEOUT_SECONDS) as response:
-            data = json.load(response)
+        data = self._post(json.dumps(body).encode())
         choice = data["choices"][0]
         msg = choice["message"]
         content = msg.get("content") or ""
@@ -916,17 +946,17 @@ class OpenAIAgentBackend:
                     cut_tool_calls=normalized,
                     finish_reason=finish_reason,
                     completion_tokens=completion_tokens,
-                )
+                ), usage
             return TurnOutput(
                 raw_text=content,
                 content=content.strip(),
                 tool_calls=normalized,
                 finish_reason=finish_reason,
                 completion_tokens=completion_tokens,
-            )
+            ), usage
         return parse_hermes_turn(
             content, finish_reason=finish_reason, completion_tokens=completion_tokens, turn=turn
-        )
+        ), usage
 
 
 def build_transformers_agent_backend(
