@@ -108,3 +108,7 @@ def test_a_malformed_teacher_row_is_refused(change, message):
 def test_a_general_row_without_an_id_is_refused():
     with pytest.raises(ValueError, match="carries no id"):
         build(general=[{"messages": general_rows(1)[0]["messages"]}])
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-v"]))

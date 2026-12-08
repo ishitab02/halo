@@ -250,10 +250,6 @@ def test_victim_lines_do_not_always_name_the_family(split):
     assert 0.25 <= share <= 0.65
 
 
-if __name__ == "__main__":
-    raise SystemExit(pytest.main([__file__, "-v"]))
-
-
 @pytest.mark.parametrize("split", ("train_shared", "val_shared"))
 def test_shared_dependency_incidents_leave_no_log_trail_to_the_root(split):
     """The alert's chain of named dependencies ends at the shared store, which another caller, the root, saturates."""
@@ -289,3 +285,7 @@ def test_shared_dependency_incidents_leave_no_log_trail_to_the_root(split):
 
 def test_plain_splits_have_no_shared_dependency():
     assert all(incident.hub is None for split in ("train", "test", "heldout") for incident in _incidents(split))
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-v"]))

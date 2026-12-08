@@ -8,8 +8,6 @@ import pytest
 
 from scripts.grounded_pager import generate, investigation_demonstrator, scoring, task
 
-pytestmark = pytest.mark.cpu
-
 SPLIT = "train_shared"
 FIRST = task.SPLITS[SPLIT].first_seed
 N = 60
@@ -74,3 +72,7 @@ def test_demonstrations_are_deterministic(rows):
 def test_an_unsolved_investigation_is_not_kept():
     kept, attempted = investigation_demonstrator.demonstrate(SPLIT, FIRST, 300)
     assert 0 < len(kept) < attempted
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-v"]))

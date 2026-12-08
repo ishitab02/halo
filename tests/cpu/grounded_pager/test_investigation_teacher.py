@@ -125,10 +125,6 @@ def test_seeds_outside_train_are_refused():
         )
 
 
-if __name__ == "__main__":
-    raise SystemExit(pytest.main([__file__, "-v"]))
-
-
 def test_shared_dependency_incidents_are_a_teacher_source():
     first = task.SPLITS["train_shared"].first_seed
     records = investigation_teacher.build_records("train_shared", first, 5)
@@ -138,3 +134,7 @@ def test_shared_dependency_incidents_are_a_teacher_source():
         investigation_teacher.build_records("val_shared", task.SPLITS["val_shared"].first_seed, 1)
     with pytest.raises(ValueError, match="never occur"):
         investigation_teacher.build_records("train_shared", first, 5, ("disk_full",))
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-v"]))
