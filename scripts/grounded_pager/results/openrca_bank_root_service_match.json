@@ -4,11 +4,46 @@
   "adapter": "scripts/grounded_pager/openrca_slice.py",
   "incidents": 16,
   "services_per_incident": 29,
-  "seeds": [0, 1, 2],
+  "seeds": [
+    0,
+    1,
+    2
+  ],
   "call_budget": 8,
   "metric": "share of episodes whose final reply names the record's root component; the fault half is not compared, since OpenRCA's reasons are not this project's fault names, and OpenRCA has no gold evidence lines",
-  "base_qwen3_4b": {"per_seed": [0.0625, 0.0, 0.0], "mean": 0.0208, "hits": "1/48", "queried_root": 0.229, "format_ok": 0.542},
-  "sft_v2": {"per_seed": [0.125, 0.0, 0.0625], "mean": 0.0625, "hits": "3/48", "queried_root": 0.167, "format_ok": 0.979},
+  "base_qwen3_4b": {
+    "per_seed": [
+      0.0625,
+      0.0,
+      0.0
+    ],
+    "mean": 0.0208,
+    "hits": "1/48",
+    "queried_root": 0.229,
+    "format_ok": 0.542
+  },
+  "sft_v2": {
+    "per_seed": [
+      0.125,
+      0.0,
+      0.0625
+    ],
+    "mean": 0.0625,
+    "hits": "3/48",
+    "queried_root": 0.167,
+    "format_ok": 0.979
+  },
+  "sft_v3": {
+    "per_seed": [
+      0.0,
+      0.125,
+      0.0625
+    ],
+    "mean": 0.0625,
+    "hits": "3/48",
+    "queried_root": 0.229,
+    "format_ok": 0.917
+  },
   "uniform_guess_over_29_services": 0.0345,
-  "note": "All three sft_v2 hits are incidents whose root is ig01, the service named in the alert."
+  "note": "All three sft_v2 hits and all three sft_v3 hits are incidents whose root is ig01, the service named in the alert."
 }
