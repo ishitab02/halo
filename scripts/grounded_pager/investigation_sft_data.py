@@ -21,9 +21,9 @@ def teacher_pair(row: dict) -> rows.Pair:
     the tool schema and ends with the teacher's reply."""
     where = f"teacher row {row.get('id')!r}"
     rows.validate_messages(row.get("messages"), where)
-    if row["split"] != investigation_teacher.TEACHER_SPLIT:
+    if row["split"] not in investigation_teacher.TEACHER_SPLITS:
         raise ValueError(
-            f"{where}: expected a {investigation_teacher.TEACHER_SPLIT!r} incident, found {row['split']!r}"
+            f"{where}: expected an incident of {investigation_teacher.TEACHER_SPLITS}, found {row['split']!r}"
         )
     if not row.get(investigation_teacher.TOOLS_FIELD):
         raise ValueError(f"{where}: the {investigation_teacher.TOOLS_FIELD!r} column is missing or empty")

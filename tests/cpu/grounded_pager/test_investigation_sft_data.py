@@ -95,7 +95,7 @@ def test_a_repeated_teacher_row_is_refused():
 @pytest.mark.parametrize(
     ("change", "message"),
     [
-        ({"split": "test"}, "expected a 'train' incident"),
+        ({"split": "test"}, "expected an incident of"),
         ({"tools": []}, "'tools' column is missing or empty"),
         ({"messages": [{"role": "user", "content": "only a question"}]}, "ends without the teacher's reply"),
     ],

@@ -95,6 +95,30 @@ COLLATERAL_WARNINGS = Wording(
 )
 
 
+HUB_PRESSURE = Wording(
+    a=(
+        "max connections reached ({n}/{n}), refusing new clients",
+        "{w} clients queued for a connection slot, oldest waiting {ms}ms",
+        "connection slots exhausted: {n} in use, new sessions rejected",
+    ),
+    b=(
+        "too many clients already: {n} of {n} slots taken",
+        "backend saturated, {w} sessions waiting longer than {ms}ms",
+        "rejecting connection attempt: all {n} slots busy",
+    ),
+)
+HUB_HEAVY_CLIENT = Wording(
+    a=(
+        "client {root} holds {k} of {n} connections",
+        "{k} of the last {n} sessions were opened by {root}",
+    ),
+    b=(
+        "top client by open sessions: {root} ({k} of {n})",
+        "{root} opened {k} sessions in the last minute, limit {n}",
+    ),
+)
+
+
 def _address(rng: random.Random) -> str:
     return f"10.{rng.randint(0, 250)}.{rng.randint(0, 250)}.{rng.randint(2, 250)}"
 

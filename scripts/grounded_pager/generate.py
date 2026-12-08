@@ -18,6 +18,8 @@ from scripts.grounded_pager import task  # noqa: E402
 from scripts.grounded_pager.faults import (  # noqa: E402
     COLLATERAL_WARNINGS,
     FAMILIES,
+    HUB_HEAVY_CLIENT,
+    HUB_PRESSURE,
     PRESSURE_METRICS,
     PRESSURE_SYMPTOMS,
     UNNAMED_VICTIM_ERRORS,
@@ -53,6 +55,7 @@ from scripts.grounded_pager.topology import (  # noqa: E402
     PROXY,
     SERVICE,
     STORE,
+    NamePool,
     Topology,
     sample_topology,
 )
@@ -70,6 +73,9 @@ COLLATERAL_SHARE = 0.7
 DEPENDENCY_LINE_SHARE = 0.6
 PRESSURE_SHARE = 0.85
 LATE_FAULT_SHARE = 0.58
+HUB_NAMES_ROOT_SHARE = 0.4
+SHARED_ALERT_MAX_HOP = 3
+SHARED_TOPOLOGY_DRAWS = 50
 LATE_FAULT = "late_fault_elsewhere"
 
 QUIET = "quiet"
@@ -175,6 +181,7 @@ class Scene:
     root: str
     t0: int
     end: int
+    hub: str | None = None
     victims: dict[str, Victim] = field(default_factory=dict)
     events: list[EventRecord] = field(default_factory=list)
     metrics: list[MetricRecord] = field(default_factory=list)
@@ -183,14 +190,23 @@ class Scene:
     def size(self) -> int:
         return len(self.events) + len(self.metrics) + len(self.logs)
 
+    def is_calm(self, name: str) -> bool:
+        return name not in (self.root, self.hub) and name not in self.victims
+
+    def blamed(self, name: str) -> str:
+        """The service at the end of the chain of failing dependencies that starts at victim ``name``."""
+        while name in self.victims:
+            name = self.victims[name].dep
+        return name
+
     def bystander(self, rng: random.Random, kinds: tuple[str, ...]) -> str:
         """A service of ``kinds`` other than the root, outside the affected set when one exists."""
         eligible = [name for name in self.topology.of_kind(*kinds) if name != self.root]
-        calm = [name for name in eligible if name not in self.victims]
+        calm = [name for name in eligible if self.is_calm(name)]
         return rng.choice(calm or eligible)
 
     def healthy_callees(self, name: str) -> list[str]:
-        return [callee for callee in self.topology.callees(name) if callee != self.root and callee not in self.victims]
+        return [callee for callee in self.topology.callees(name) if self.is_calm(callee)]
 
     def add_metric(self, metric: MetricRecord) -> None:
         if not any(seen.service == metric.service and seen.name == metric.name for seen in self.metrics):
@@ -211,6 +227,7 @@ class Incident:
     alert_victim: str
     alert_at: int
     root_mode: str
+    hub: str | None = None
 
 
 def _version(rng: random.Random) -> tuple[str, str]:
@@ -362,6 +379,29 @@ def _require_seeds(split: str, first_seed: int, count: int) -> task.SplitSpec:
     return spec
 
 
+def _sample_shared_dependency(rng: random.Random, pool: NamePool, family: FaultFamily) -> tuple[Topology, str, str]:
+    """A topology in which a root candidate of ``family`` calls a store or proxy that another service calls too,
+    with that root and that dependency."""
+    for _ in range(SHARED_TOPOLOGY_DRAWS):
+        topology = sample_topology(rng, pool, family.requires)
+        pairs = [
+            (root, callee)
+            for root in family.root_candidates(topology)
+            for callee in topology.callees(root)
+            if topology.kinds[callee] in (STORE, PROXY) and len(topology.callers(callee)) > 1
+        ]
+        if pairs:
+            return (topology, *rng.choice(pairs))
+    raise ValueError(f"no topology in {SHARED_TOPOLOGY_DRAWS} draws gives {family.fault} a root with a shared store")
+
+
+def first_victims(family: FaultFamily, topology: Topology, root: str, hub: str | None) -> list[tuple[str, str]]:
+    """The services hit first, each with the dependency it sees failing: the other callers of ``hub`` when the root
+    saturates one, then the family's own."""
+    behind_hub = [(caller, hub) for caller in topology.callers(hub) if caller != root] if hub else []
+    return behind_hub + family.first_victims(topology, root)
+
+
 def _draw_root_mode(rng: random.Random) -> str:
     draw = rng.random()
     if draw < QUIET_ROOT_SHARE:
@@ -401,11 +441,12 @@ def _propagate(scene: Scene, family: FaultFamily, effect: int, rng: random.Rando
     def reach(name: str, hop: int, dep: str, after: int) -> Victim:
         return Victim(name, hop, dep, min(after + rng.randint(5, 90), latest))
 
-    frontier = [reach(name, 1, dep, effect) for name, dep in family.first_victims(scene.topology, scene.root)]
+    direct = first_victims(family, scene.topology, scene.root, scene.hub)
+    frontier = [reach(name, 1, dep, effect) for name, dep in direct]
     while frontier:
         reached = []
         for victim in frontier:
-            if victim.name == scene.root or victim.name in scene.victims:
+            if victim.name in (scene.root, scene.hub) or victim.name in scene.victims:
                 continue
             scene.victims[victim.name] = victim
             reached += [
@@ -448,12 +489,30 @@ def _add_victim_symptoms(
                 phrasing = rng.choice((VICTIM_WARNINGS if named else UNNAMED_VICTIM_WARNINGS).of(scene.pool))
             elif not named:
                 phrasing = rng.choice(UNNAMED_VICTIM_ERRORS.of(scene.pool))
-            elif explicit and victim.hop == 1 and rng.random() < 0.6:
+            elif explicit and victim.hop == 1 and victim.dep != scene.hub and rng.random() < 0.6:
                 phrasing = rng.choice(family.victim_symptoms.of(scene.pool))
             else:
                 phrasing = rng.choice(VICTIM_ERRORS.of(scene.pool))
             spare = 0 if victim.name == alert_victim or index == 0 else 1
             scene.logs.append(LogRecord(at, victim.name, level, phrasing.format_map(fill), VICTIM, spare=spare))
+
+
+def _add_hub_pressure(scene: Scene, effect: int, rng: random.Random) -> None:
+    """The shared dependency fills up once the root floods it. It logs the saturation, names the root in
+    HUB_NAMES_ROOT_SHARE of incidents, and carries no gold line: the fault is not its own."""
+    slots = rng.choice((100, 200, 500))
+    fill = {"root": scene.root, "n": slots, "k": slots - rng.randint(5, slots // 4)}
+    phrasings = rng.sample(HUB_PRESSURE.of(scene.pool), rng.randint(2, 3))
+    if rng.random() < HUB_NAMES_ROOT_SHARE:
+        phrasings.append(rng.choice(HUB_HEAVY_CLIENT.of(scene.pool)))
+    last = min(effect + 300, scene.end - 20)
+    for phrasing in phrasings:
+        text = phrasing.format_map(fill | {"w": rng.randint(12, 90), "ms": rng.choice((1000, 2000, 3000, 5000))})
+        at = rng.randint(min(effect + 1, last), last)
+        scene.logs.append(LogRecord(at, scene.hub, rng.choice((WARN, ERROR)), text, VICTIM))
+    scene.add_metric(
+        MetricRecord(scene.hub, "open_conns", str(rng.randint(slots // 10, slots // 2)), str(slots), "conns")
+    )
 
 
 def _add_victim_pressure(scene: Scene, rng: random.Random) -> None:
@@ -480,11 +539,7 @@ def _add_late_fault(scene: Scene, faults: tuple[str, ...], alert_at: int, rng: r
     options = []
     for fault in faults:
         family = FAMILIES[fault]
-        options += [
-            (family, name)
-            for name in family.root_candidates(scene.topology)
-            if name != scene.root and name not in scene.victims
-        ]
+        options += [(family, name) for name in family.root_candidates(scene.topology) if scene.is_calm(name)]
     if not options:
         return False
     family, service = rng.choice(options)
@@ -527,7 +582,7 @@ def _add_victim_metrics(scene: Scene, alert_victim: str, rng: random.Random) -> 
 
 def _add_steady_metrics(scene: Scene, rng: random.Random) -> None:
     """Fill up to METRIC_LINES with flat readings on unaffected services, the families' metrics included."""
-    calm = [name for name in scene.topology.of_kind(*LOGGING) if name != scene.root and name not in scene.victims]
+    calm = [name for name in scene.topology.of_kind(*LOGGING) if scene.is_calm(name)]
     target = rng.randint(*METRIC_LINES)
     lookalikes = list(FAMILIES.values())
     for _ in range(40):
@@ -550,7 +605,7 @@ def _add_background(scene: Scene, count: int, rng: random.Random) -> None:
     fault starts, a victim once its symptoms begin."""
 
     def healthy_until(service: str) -> int:
-        if service == scene.root:
+        if service in (scene.root, scene.hub):
             return scene.t0
         return scene.victims[service].onset if service in scene.victims else scene.end
 
@@ -592,19 +647,34 @@ def build_incident(split: str, seed: int) -> Incident:
     spec = _require_seeds(split, seed, 1)
     rng = random.Random(seed)
     family = FAMILIES[rng.choice(spec.faults)]
-    topology = sample_topology(rng, NAME_POOLS[spec.name_pool], family.requires)
-    root = family.choose_root(topology, rng)
+    hub = None
+    if spec.shared_dependency:
+        topology, root, hub = _sample_shared_dependency(rng, NAME_POOLS[spec.name_pool], family)
+    else:
+        topology = sample_topology(rng, NAME_POOLS[spec.name_pool], family.requires)
+        root = family.choose_root(topology, rng)
     details = {"root": root, **family.details(topology, root, rng)}
+    if hub is not None:
+        details["dep"] = hub
     window = rng.randint(20, 40) * 60
-    scene = Scene(topology, spec.name_pool, root, t0=rng.randint(window * 3 // 10, window // 2), end=window)
+    scene = Scene(topology, spec.name_pool, root, t0=rng.randint(window * 3 // 10, window // 2), end=window, hub=hub)
     mode = _draw_root_mode(rng)
     effect = _add_root_evidence(scene, family, details, mode, rng)
     _propagate(scene, family, effect + rng.randint(2, 10), rng)
-    facing = [name for name in scene.victims if topology.kinds[name] in (EDGE, API)]
-    alerted = facing or list(scene.victims)
+    reached = list(scene.victims)
+    if hub is not None:
+        reached = [
+            name
+            for name, victim in scene.victims.items()
+            if scene.blamed(name) == hub and victim.hop <= SHARED_ALERT_MAX_HOP
+        ]
+    facing = [name for name in reached if topology.kinds[name] in (EDGE, API)]
+    alerted = facing or reached
     (alert_victim,) = rng.choices(alerted, weights=[scene.victims[name].hop ** 2 for name in alerted])
     alert_at = scene.victims[alert_victim].onset + rng.randint(45, 120)
     _add_victim_symptoms(scene, family, details, alert_victim, mode, rng)
+    if hub is not None:
+        _add_hub_pressure(scene, effect, rng)
     red_herrings = []
     for tag, share, add in HERRINGS:
         size = scene.size()
@@ -617,7 +687,7 @@ def build_incident(split: str, seed: int) -> Incident:
     others = tuple(fault for fault in dict.fromkeys(spec.faults + task.TRAIN_FAULTS) if fault != family.fault)
     if rng.random() < LATE_FAULT_SHARE and _add_late_fault(scene, others, alert_at, rng):
         red_herrings.append(LATE_FAULT)
-    calm = [name for name in scene.topology.of_kind(*LOGGING) if name != scene.root and name not in scene.victims]
+    calm = [name for name in scene.topology.of_kind(*LOGGING) if scene.is_calm(name)]
     for _ in range(rng.randint(2, 3)):
         if not calm or not others:
             break
@@ -649,7 +719,7 @@ def build_incident(split: str, seed: int) -> Incident:
         "red_herrings": red_herrings,
         "prompt": task.build_prompt(bundle.text),
     }
-    return Incident(item, bundle, topology, scene.t0, alert_victim, alert_at, mode)
+    return Incident(item, bundle, topology, scene.t0, alert_victim, alert_at, mode, hub)
 
 
 def build_item(split: str, seed: int) -> dict:

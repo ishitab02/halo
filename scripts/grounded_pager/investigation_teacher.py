@@ -16,20 +16,23 @@ if str(REPO_ROOT) not in sys.path:
 
 from scripts.grounded_pager import generate, investigation, investigation_eval_local, investigation_rows, task  # noqa: E402
 
-TEACHER_SPLIT = "train"
+TEACHER_SPLITS = ("train", "train_shared")
 TOOLS_FIELD = "tools"
 
 
-def build_records(first_seed: int, n: int, faults: tuple[str, ...] = ()) -> list[dict]:
-    """Train incidents for seeds ``first_seed`` to ``first_seed + n - 1``, only of ``faults`` when given; ValueError
-    outside the split or for a fault the split never injects."""
-    unknown = set(faults) - set(task.SPLITS[TEACHER_SPLIT].faults)
+def build_records(split: str, first_seed: int, n: int, faults: tuple[str, ...] = ()) -> list[dict]:
+    """Incidents of training split ``split`` for seeds ``first_seed`` to ``first_seed + n - 1``, only of ``faults``
+    when given; ValueError for a split outside ``TEACHER_SPLITS``, seeds outside the split or a fault it never
+    injects."""
+    if split not in TEACHER_SPLITS:
+        raise ValueError(f"{split!r} is not a training split; teacher traces come from {', '.join(TEACHER_SPLITS)}")
+    spec = task.SPLITS[split]
+    unknown = set(faults) - set(spec.faults)
     if unknown:
-        raise ValueError(f"faults {sorted(unknown)} never occur in the {TEACHER_SPLIT} split")
-    spec = task.SPLITS[TEACHER_SPLIT]
-    if first_seed < spec.first_seed or (spec.size is not None and first_seed + n > spec.first_seed + spec.size):
-        raise ValueError(f"seeds {first_seed}..{first_seed + n - 1} fall outside the {TEACHER_SPLIT} split")
-    incidents = [generate.build_incident(TEACHER_SPLIT, seed) for seed in range(first_seed, first_seed + n)]
+        raise ValueError(f"faults {sorted(unknown)} never occur in the {split} split")
+    if first_seed < spec.first_seed or first_seed + n > spec.first_seed + spec.size:
+        raise ValueError(f"seeds {first_seed}..{first_seed + n - 1} fall outside the {split} split")
+    incidents = [generate.build_incident(split, seed) for seed in range(first_seed, first_seed + n)]
     return [
         {**incident.item, "_incident": incident}
         for incident in incidents
@@ -52,8 +55,8 @@ def is_clean_success(episode: dict) -> bool:
 
 def sft_row(episode: dict, tools: list[dict], teacher: str) -> dict:
     """The kept episode as a Halo SFT row: the conversation, the tool schema and the incident's provenance."""
-    seed = int(episode["id"].rsplit("-", 1)[1])
-    provenance = investigation_rows.build_row(TEACHER_SPLIT, seed, teacher=teacher, include_bundle=False)
+    _, split, seed = episode["id"].split("-")
+    provenance = investigation_rows.build_row(split, int(seed), teacher=teacher, include_bundle=False)
     del provenance["prompt"]  # the opening is the first user message; a prompt column would read as prompt/completion
     messages = [
         {key: message[key] for key in ("role", "content", "tool_calls", "tool_call_id", "name") if key in message}
@@ -85,8 +88,9 @@ def main() -> None:
     parser.add_argument("--model", required=True)
     parser.add_argument("--teacher_label", required=True, help='Provenance stamp, "<service>: <model>".')
     parser.add_argument("--api_key_env", required=True, help="Environment variable holding the API key.")
-    parser.add_argument("--n", type=int, required=True, help="Train incidents to attempt.")
-    parser.add_argument("--first_seed", type=int, default=task.SPLITS[TEACHER_SPLIT].first_seed)
+    parser.add_argument("--split", choices=TEACHER_SPLITS, default=TEACHER_SPLITS[0])
+    parser.add_argument("--n", type=int, required=True, help="Incidents to attempt.")
+    parser.add_argument("--first_seed", type=int, help="First incident seed (default: the split's first seed).")
     parser.add_argument("--sampling_seed", type=int, default=0)
     parser.add_argument("--faults", nargs="+", default=(), help="Attempt only incidents of these fault families.")
     parser.add_argument("--concurrency", type=int, default=16)
@@ -96,6 +100,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.out.resolve().is_relative_to(REPO_ROOT):
         parser.error("--out must be outside the repository")
+    if args.first_seed is None:
+        args.first_seed = task.SPLITS[args.split].first_seed
     if args.api_key_env not in os.environ:
         raise SystemExit(f"--api_key_env names {args.api_key_env}, which is not set in the environment")
 
@@ -108,15 +114,17 @@ def main() -> None:
     )
     episodes = investigation_eval_local.run_split_seed(
         backend,
-        build_records(args.first_seed, args.n, tuple(args.faults)),
-        split=TEACHER_SPLIT,
+        build_records(args.split, args.first_seed, args.n, tuple(args.faults)),
+        split=args.split,
         seed=args.sampling_seed,
     )
     tools = investigation_eval_local.investigation_tools_schema()
     rows = [sft_row(episode, tools, args.teacher_label) for episode in episodes if is_clean_success(episode)]
 
     args.out.mkdir(parents=True, exist_ok=True)
-    tag = f"seed{args.first_seed}-n{args.n}-s{args.sampling_seed}" + "".join(f"-{fault}" for fault in args.faults)
+    tag = f"{args.split}-seed{args.first_seed}-n{args.n}-s{args.sampling_seed}" + "".join(
+        f"-{fault}" for fault in args.faults
+    )
     (args.out / f"episodes-{tag}.jsonl").write_text(
         "".join(json.dumps(episode) + "\n" for episode in episodes), encoding="utf-8"
     )

@@ -4,7 +4,7 @@ fault families and service-name pool of every split."""
 import re
 from dataclasses import dataclass
 
-GENERATOR_VERSION = "1.4.0"
+GENERATOR_VERSION = "1.5.0"
 
 TRAIN_FAULTS = (
     "conn_pool_exhaustion",
@@ -18,6 +18,8 @@ TRAIN_FAULTS = (
 )
 HELDOUT_FAULTS = ("clock_skew", "queue_consumer_stall")
 FAULTS = TRAIN_FAULTS + HELDOUT_FAULTS
+# The training families whose root can saturate a store it shares with other callers.
+SHARED_DEPENDENCY_FAULTS = ("conn_pool_exhaustion", "bad_deploy", "config_error")
 
 MAX_EVIDENCE_IDS = 3
 MAX_PROMPT_CHARS = 9000
@@ -52,17 +54,22 @@ INVESTIGATION_PROMPT = (
 
 @dataclass(frozen=True)
 class SplitSpec:
-    """One split: its item seeds are ``first_seed`` up to ``first_seed + size`` (``size`` None is unbounded)."""
+    """One split: its item seeds are ``first_seed`` up to ``first_seed + size`` (``size`` None is unbounded). In a
+    ``shared_dependency`` split the alert fires on a caller of a store the root saturates, so no log line between the
+    alert and the root names the root."""
 
     first_seed: int
     size: int | None
     faults: tuple[str, ...]
     name_pool: str
+    shared_dependency: bool = False
 
 
 SPLITS = {
     "train": SplitSpec(0, 100_000, TRAIN_FAULTS, "a"),
+    "train_shared": SplitSpec(100_000, 100_000, SHARED_DEPENDENCY_FAULTS, "a", shared_dependency=True),
     "val": SplitSpec(900_000, 10_000, TRAIN_FAULTS, "b"),
+    "val_shared": SplitSpec(910_000, 10_000, SHARED_DEPENDENCY_FAULTS, "b", shared_dependency=True),
     "gate": SplitSpec(950_000, 1_000, TRAIN_FAULTS, "b"),
     "test": SplitSpec(1_000_000, 300, TRAIN_FAULTS, "b"),
     "heldout": SplitSpec(1_500_000, 200, HELDOUT_FAULTS, "b"),

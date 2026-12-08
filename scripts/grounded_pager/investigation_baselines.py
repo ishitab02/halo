@@ -439,13 +439,13 @@ def _is_faulted_metric(metric: ParsedMetric) -> str | None:
     return fault if predicate(metric.before, metric.after) else None
 
 
-def _format_reply(service: str, fault: str, cited: list[str], why: str) -> str:
+def format_reply(service: str, fault: str, cited: list[str], why: str) -> str:
     unique = list(dict.fromkeys(cited))[: task.MAX_EVIDENCE_IDS]
     evidence = ", ".join(unique) if unique else "none"
     return f"ROOT_CAUSE: \\boxed{{{service}|{fault}}}\nEVIDENCE: {evidence}\nWHY: {why}"
 
 
-def _infer_fault_from_records(
+def infer_fault_from_records(
     logs: list[ParsedLog],
     metrics: list[ParsedMetric],
     events: list[ParsedEvent],
@@ -480,7 +480,7 @@ def _infer_fault_from_records(
     return fault, cited
 
 
-def _mentions_service(text: str, service: str) -> bool:
+def mentions_service(text: str, service: str) -> bool:
     return re.search(rf"(?<![a-z0-9_]){re.escape(service)}(?![a-z0-9_])", text) is not None
 
 
@@ -532,7 +532,7 @@ def deepest_failing(session: ToolSession, seed: int = 0) -> str:
         if not unvisited:
             break
         non_info_text = " ".join(log.body for log in current_logs if log.level != "INFO")
-        prioritized = sorted(unvisited, key=lambda callee: (0 if _mentions_service(non_info_text, callee) else 1))
+        prioritized = sorted(unvisited, key=lambda callee: (0 if mentions_service(non_info_text, callee) else 1))
         next_service: str | None = None
         warn_candidate: str | None = None
         for callee in prioritized:
@@ -558,10 +558,10 @@ def deepest_failing(session: ToolSession, seed: int = 0) -> str:
     logs = logs_cache.get(current, [])
     metrics = metrics_cache.get(current, [])
     events = events_cache.get(current, [])
-    fault, cited = _infer_fault_from_records(logs, metrics, events, logs_cache.get(opening.alert_service, []))
+    fault, cited = infer_fault_from_records(logs, metrics, events, logs_cache.get(opening.alert_service, []))
     if not cited:
         cited = _fallback_lines(logs, metrics, events, session.seen_ids)
-    return _format_reply(
+    return format_reply(
         current,
         fault or DEFAULT_MOST_COMMON_FAULT,
         cited,
@@ -604,11 +604,11 @@ def logs_in_order(session: ToolSession, seed: int = 0) -> str:
             best = (rank_key, service, fault or DEFAULT_MOST_COMMON_FAULT, cited)
 
     if best is None:
-        return _format_reply(opening.alert_service, DEFAULT_MOST_COMMON_FAULT, [], "No log lines observed.")
+        return format_reply(opening.alert_service, DEFAULT_MOST_COMMON_FAULT, [], "No log lines observed.")
     _, chosen_service, chosen_fault, cited = best
     if not cited:
         cited = sorted(session.seen_ids)
-    return _format_reply(chosen_service, chosen_fault, cited, "Selected from ordered log inspection.")
+    return format_reply(chosen_service, chosen_fault, cited, "Selected from ordered log inspection.")
 
 
 def alerting_only(session: ToolSession, seed: int = 0) -> str:
@@ -619,10 +619,10 @@ def alerting_only(session: ToolSession, seed: int = 0) -> str:
     logs = parse_logs(session.ask("read_logs", target)) if session.has_budget() else []
     metrics = parse_metrics(session.ask("read_metrics", target)) if session.has_budget() else []
     events = parse_events(session.ask("read_events", target)) if session.has_budget() else []
-    fault, cited = _infer_fault_from_records(logs, metrics, events)
+    fault, cited = infer_fault_from_records(logs, metrics, events)
     if not cited:
         cited = _fallback_lines(logs, metrics, events, session.seen_ids)
-    return _format_reply(
+    return format_reply(
         target,
         fault or DEFAULT_MOST_COMMON_FAULT,
         cited,
@@ -654,13 +654,13 @@ def metrics_only(session: ToolSession, seed: int = 0) -> str:
     if anomalies:
         anomalies.sort(reverse=True)
         _, chosen_service, chosen_fault, line_id = anomalies[0]
-        return _format_reply(chosen_service, chosen_fault, [line_id], f"Metric line {line_id} changed sharply.")
+        return format_reply(chosen_service, chosen_fault, [line_id], f"Metric line {line_id} changed sharply.")
 
     fallback_service = next((svc for svc in queried if svc != opening.alert_service), opening.alert_service)
     fallback_ids = [metric.line_id for metric in all_metrics if metric.service == fallback_service]
     if not fallback_ids:
         fallback_ids = [metric.line_id for metric in all_metrics]
-    return _format_reply(
+    return format_reply(
         fallback_service,
         DEFAULT_MOST_COMMON_FAULT,
         fallback_ids,
@@ -686,7 +686,7 @@ def random_most_common(
         if cited or not session.has_budget():
             break
         cited = parser(session.ask(query, chosen))
-    return _format_reply(chosen, most_common_fault, cited, "Seeded random service with default fault prior.")
+    return format_reply(chosen, most_common_fault, cited, "Seeded random service with default fault prior.")
 
 
 def earliest_anomaly(session: ToolSession, seed: int = 0) -> str:
@@ -725,10 +725,10 @@ def earliest_anomaly(session: ToolSession, seed: int = 0) -> str:
 
     logs = logs_by.get(chosen_service, [])
     events = events_by.get(chosen_service, [])
-    fault, cited = _infer_fault_from_records(logs, [], events)
+    fault, cited = infer_fault_from_records(logs, [], events)
     if not cited:
         cited = _fallback_lines(logs, [], events, session.seen_ids)
-    return _format_reply(
+    return format_reply(
         chosen_service,
         fault or DEFAULT_MOST_COMMON_FAULT,
         cited,
@@ -814,14 +814,14 @@ def read_everything(session: ToolSession, seed: int = 0) -> str:
                 best = (rank_key, service, fault, cited)
 
     if best is None:
-        return _format_reply(
+        return format_reply(
             opening.alert_service,
             DEFAULT_MOST_COMMON_FAULT,
             sorted(session.seen_ids),
             "No diagnostic candidate found.",
         )
     _, chosen_service, chosen_fault, cited = best
-    return _format_reply(
+    return format_reply(
         chosen_service,
         chosen_fault,
         cited,

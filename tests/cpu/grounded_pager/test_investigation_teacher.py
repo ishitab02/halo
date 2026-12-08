@@ -44,7 +44,7 @@ class ScriptedTeacher:
 
 
 def _episodes():
-    records = investigation_teacher.build_records(FIRST, N)
+    records = investigation_teacher.build_records("train", FIRST, N)
     backend = ScriptedTeacher([record["_incident"] for record in records])
     return investigation_eval_local.run_split_seed(backend, records, split="train", seed=0)
 
@@ -112,16 +112,29 @@ def test_a_server_error_is_retried_and_a_client_error_is_not(monkeypatch):
 
 
 def test_the_fault_filter_keeps_only_those_faults():
-    records = investigation_teacher.build_records(FIRST, 40, ("disk_full",))
+    records = investigation_teacher.build_records("train", FIRST, 40, ("disk_full",))
     assert records and {record["fault_family"] for record in records} == {"disk_full"}
     with pytest.raises(ValueError, match="never occur"):
-        investigation_teacher.build_records(FIRST, 5, ("clock_skew",))
+        investigation_teacher.build_records("train", FIRST, 5, ("clock_skew",))
 
 
 def test_seeds_outside_train_are_refused():
     with pytest.raises(ValueError, match="outside"):
-        investigation_teacher.build_records(task.SPLITS["train"].first_seed + task.SPLITS["train"].size - 1, 2)
+        investigation_teacher.build_records(
+            "train", task.SPLITS["train"].first_seed + task.SPLITS["train"].size - 1, 2
+        )
 
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))
+
+
+def test_shared_dependency_incidents_are_a_teacher_source():
+    first = task.SPLITS["train_shared"].first_seed
+    records = investigation_teacher.build_records("train_shared", first, 5)
+    assert [record["id"] for record in records] == [f"gp-train_shared-{first + offset}" for offset in range(5)]
+    assert all(record["_incident"].hub is not None for record in records)
+    with pytest.raises(ValueError, match="not a training split"):
+        investigation_teacher.build_records("val_shared", task.SPLITS["val_shared"].first_seed, 1)
+    with pytest.raises(ValueError, match="never occur"):
+        investigation_teacher.build_records("train_shared", first, 5, ("disk_full",))

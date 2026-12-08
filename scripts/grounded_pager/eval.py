@@ -23,7 +23,7 @@ from scripts.grounded_pager import generate, scoring, task  # noqa: E402
 
 REALWORLD_SPLIT = "realworld"
 REALWORLD_PATH = Path(__file__).resolve().parent / "realworld" / "incidents.jsonl"
-DEFAULT_ITEM_COUNTS = {"test": 300, "heldout": 200, "gate": 300, "val": 200}
+DEFAULT_ITEM_COUNTS = {"test": 300, "heldout": 200, "gate": 300, "val": 200, "val_shared": 200}
 EVAL_SPLITS = (*DEFAULT_ITEM_COUNTS, REALWORLD_SPLIT)
 DEFAULT_SPLITS = ("test", "heldout", REALWORLD_SPLIT)
 FRESH_SPLITS = {"test": "fresh", "heldout": "fresh_heldout"}

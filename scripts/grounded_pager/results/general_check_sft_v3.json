@@ -1,0 +1,554 @@
+{
+  "model": "/mnt/halo/checkpoints/investigating-sft-lora-v3-merged",
+  "n": 80,
+  "accuracy": 0.925,
+  "areas": {
+    "math": {
+      "n": 20,
+      "accuracy": 0.9
+    },
+    "knowledge": {
+      "n": 20,
+      "accuracy": 1.0
+    },
+    "format": {
+      "n": 20,
+      "accuracy": 0.8
+    },
+    "tool_use": {
+      "n": 20,
+      "accuracy": 1.0
+    }
+  },
+  "tool_format": {
+    "tool_call_prompts": 17,
+    "tool_call_format_ok": 1.0,
+    "no_tool_prompts": 3,
+    "no_tool_abstention_ok": 1.0,
+    "overall_tool_format_ok": 1.0,
+    "non_tool_spurious_tool_calls": 0,
+    "error_counts": {}
+  },
+  "rows": [
+    {
+      "area": "math",
+      "prompt": "What is 17 * 23? Give only the number.",
+      "reply": "391",
+      "ok": true
+    },
+    {
+      "area": "math",
+      "prompt": "What is 1000 - 387? Give only the number.",
+      "reply": "613",
+      "ok": true
+    },
+    {
+      "area": "math",
+      "prompt": "A train travels 60 km per hour for 2.5 hours. How many km does it cover? Give only the number.",
+      "reply": "150",
+      "ok": true
+    },
+    {
+      "area": "math",
+      "prompt": "What is 144 divided by 12? Give only the number.",
+      "reply": "12",
+      "ok": true
+    },
+    {
+      "area": "math",
+      "prompt": "A shirt costs 40 dollars and is discounted by 25 percent. What is the new price in dollars?",
+      "reply": "To find the new price after a 25% discount, we first calculate the amount of the discount:\n\nDiscount amount = Original price \u00d7 Discount percentage\nDiscount amount = $40 \u00d7 25%\nDiscount amount = $40 \u00d7 0.25\nDiscount amount = $10\n\nNow, we subtract the discount amount from the original price to find the new price:\n\nNew price = Original price - Discount amount\nNew price = $40 - $10\nNew price = $30\n\nTherefore, the new price of the shirt after the 25% discount is $30.",
+      "ok": true
+    },
+    {
+      "area": "math",
+      "prompt": "What is 2 to the power of 10? Give only the number.",
+      "reply": "1024",
+      "ok": true
+    },
+    {
+      "area": "math",
+      "prompt": "The sum of three consecutive integers is 72. What is the largest of them?",
+      "reply": "Let the three consecutive integers be $x$, $x+1$, and $x+2$.\n\nTheir sum is $x + (x+1) + (x+2) = 3x + 3$.\n\nWe are given that their sum is 72, so $3x + 3 = 72$.\n\nSolving for $x$, we get $x = 23$.\n\nTherefore, the three consecutive integers are 23, 24, and 25.\n\nThe largest of them is $\\boxed{25}$.",
+      "ok": true
+    },
+    {
+      "area": "math",
+      "prompt": "What is 15 percent of 200? Give only the number.",
+      "reply": "30",
+      "ok": true
+    },
+    {
+      "area": "math",
+      "prompt": "A rectangle is 7 cm by 9 cm. What is its area in square cm? Give only the number.",
+      "reply": "63",
+      "ok": true
+    },
+    {
+      "area": "math",
+      "prompt": "If 3x + 5 = 20, what is x? Give only the number.",
+      "reply": "x = 5",
+      "ok": true
+    },
+    {
+      "area": "math",
+      "prompt": "Pens are sold at 3 for 2 dollars. How many dollars do 27 pens cost? End with the number.",
+      "reply": "3 pens cost 2 dollars, so 1 pen costs 2/3 dollars.\n\n27 pens cost 27 * (2/3) = 18 dollars.\n\nEnd with the number: 18",
+      "ok": true
+    },
+    {
+      "area": "math",
+      "prompt": "What is 37 * 43 - 29 * 17? End with the number.",
+      "reply": "To solve this, we can use the distributive property of multiplication over subtraction:\n\n37 * 43 - 29 * 17 = (37 * 40) + (37 * 3) - (29 * 10) - (29 * 7)\n\nNow, let's calculate each term:\n\n37 * 40 = 1480\n37 * 3 = 111\n29 * 10 = 290\n29 * 7 = 203\n\nNow, let's substitute these values back into the equation:\n\n1480 + 111 - 290 - 203 = 1100 - 203 = 897\n\nTherefore, the answer is 897.",
+      "ok": false
+    },
+    {
+      "area": "math",
+      "prompt": "An empty tank holds 240 litres. It fills at 12 litres per minute while draining at 4 litres per minute. After how many minutes is it full? End with the number.",
+      "reply": "The net rate of filling the tank is 12 - 4 = 8 litres per minute. To find out after how many minutes the tank is full, we divide the total capacity of the tank by the net rate of filling: 240 / 8 = 30 minutes. 30",
+      "ok": true
+    },
+    {
+      "area": "math",
+      "prompt": "What is the remainder when 2 to the power of 20 is divided by 7? End with the number.",
+      "reply": "To find the remainder when $2^{20}$ is divided by 7, we can use the concept of modular arithmetic.\n\nWe know that $2^3 = 8$, and $8 \\mod 7 = 1$. This means that $2^3$ leaves a remainder of 1 when divided by 7.\n\nNow, we can write $2^{20}$ as $(2^3)^6 \\cdot 2^2$. \n\nUsing the property of modular arithmetic, we can find the remainder of $(2^3)^6 \\mod 7$ and then multiply it by $2^2 \\mod 7$.\n\nSince $2^3 \\mod 7 = 1$, we have $(2^3)^6 \\mod 7 = 1^6 \\mod 7 = 1$.\n\nNow, we need to find $2^2 \\mod 7$. We know that $2^2 = 4$, so $2^2 \\mod 7 = 4$.\n\nFinally, we can find the remainder when $2^{20}$ is divided by 7 by multiplying the remainders we found: $1 \\cdot 4 = 4$.\n\nTherefore, the remainder when $2^{20}$ is divided by 7 is 4.",
+      "ok": true
+    },
+    {
+      "area": "math",
+      "prompt": "The mean of five numbers is 18. Four of them are 12, 15, 20 and 25. What is the fifth? End with the number.",
+      "reply": "To find the fifth number, we can use the formula for the mean:\n\nMean = Sum of all numbers / Number of numbers\n\nWe know the mean is 18 and there are 5 numbers, so:\n\n18 = (12 + 15 + 20 + 25 + x) / 5\n\nMultiplying both sides by 5:\n\n90 = 72 + x\n\nSubtracting 72 from both sides:\n\nx = 18\n\nTherefore, the fifth number is 18.",
+      "ok": true
+    },
+    {
+      "area": "math",
+      "prompt": "How many prime numbers lie between 50 and 80? End with the number.",
+      "reply": "To find the prime numbers between 50 and 80, we can check each number in that range to see if it is divisible by any number other than 1 and itself.\n\nStarting with 51, we can see that it is divisible by 3 (51 = 3 x 17), so it is not a prime number.\n\n52 is divisible by 2 (52 = 2 x 26), so it is not a prime number.\n\n53 is not divisible by any number other than 1 and itself, so it is a prime number.\n\n54 is divisible by 2 (54 = 2 x 27), so it is not a prime number.\n\n55 is divisible by 5 (55 = 5 x 11), so it is not a prime number.\n\n56 is divisible by 2 (56 = 2 x 28), so it is not a prime number.\n\n57 is divisible by 3 (57 = 3 x 19), so it is not a prime number.\n\n58 is divisible by 2 (58 = 2 x 29), so it is not a prime number.\n\n59 is not divisible by any number other than 1 and itself, so it is a prime number.\n\n60 is divisible by 2 (60 = 2 x 30), so it is not a prime number.\n\n61 is not divisible by any number other than 1 and itself, so it is a prime number.\n\n62 is divisible by 2 (62 = 2 x 31), so it is not a prime number.\n\n63 is divisible by 3 (63 = 3 x 21), so it is not a prime number.\n\n64 is divisible by 2 (64 = 2 x 32), so it is not a prime number.\n\n65 is divisible by 5 (65 = 5 x 13), so it is not a prime number.\n\n66 is divisible by 2 (66 = 2 x 33), so it is not a prime number.\n\n67 is not divisible by any number other than 1 and itself, so it is a prime number.\n\n68 is divisible by 2 (68 = 2 x 34), so it is not a prime number.\n\n69 is divisible by 3 (69 = 3 x 23), so it is not a prime number.\n\n70 is divisible by 2 (70 = 2 x 35), so it is not a prime number.\n\n71 is not divisible by any number other than 1 and itself, so it is a prime number.\n\n72 is divisible by 2 (72 = 2 x 36), so it is not a prime number.\n\n73 is not divisible by any number other than 1 and itself, so it is a prime number.\n\n74 is divisible by 2 (74 = 2 x 37), so it is not a prime number.\n\n75 is divisible by 5 (75 = 5 x 15), so it is not a prime number.\n\n76 is divisible by 2 (76 = 2 x 38), so it is not a prime number.\n\n77 is divisible by 7 (77 = 7 x 11), so it is not a prime number.\n\n78 is divisible by 2 (78 = 2 x 39), so it is not a prime number.\n\n79 is not divisible by any number other than 1 and itself, so it is a prime number.\n\n80 is divisible by 2 (80 = 2 x 40), so it is not a prime number.\n\nSo, the prime numbers between 50 and 80 are 53, 59, 61, 67, 71, 73, and 79. There are 7 prime numbers in total. End with the number 7.",
+      "ok": true
+    },
+    {
+      "area": "math",
+      "prompt": "A car drives 150 km at 50 km per hour, then 150 km at 75 km per hour. What is its average speed over the whole trip in km per hour? End with the number.",
+      "reply": "To find the average speed, we need to find the total distance traveled and divide it by the total time taken.\n\nThe car drives 150 km at 50 km per hour, so it takes 150/50 = 3 hours.\n\nThe car drives another 150 km at 75 km per hour, so it takes 150/75 = 2 hours.\n\nThe total distance traveled is 150 + 150 = 300 km.\n\nThe total time taken is 3 + 2 = 5 hours.\n\nTherefore, the average speed is 300/5 = 60 km per hour.\n\n60",
+      "ok": true
+    },
+    {
+      "area": "math",
+      "prompt": "What is the least common multiple of 18, 24 and 40? End with the number.",
+      "reply": "To find the least common multiple (LCM) of 18, 24, and 40, we can use the prime factorization method.\n\nPrime factorization of 18: 2 \u00d7 3\u00b2\nPrime factorization of 24: 2\u00b3 \u00d7 3\nPrime factorization of 40: 2\u00b3 \u00d7 5\n\nTo find the LCM, we take the highest power of each prime factor that appears in any of the numbers:\n\n- For 2, the highest power is 2\u00b3 (from 24 and 40)\n- For 3, the highest power is 3\u00b2 (from 18)\n- For 5, the highest power is 5 (from 40)\n\nNow, we multiply these together to get the LCM:\n\nLCM = 2\u00b3 \u00d7 3\u00b2 \u00d7 5 = 8 \u00d7 9 \u00d7 5 = 360\n\nTherefore, the least common multiple of 18, 24, and 40 is 360.",
+      "ok": true
+    },
+    {
+      "area": "math",
+      "prompt": "Four workers build a wall in 15 days. How many days do six workers need at the same rate? End with the number.",
+      "reply": "To solve this problem, we can use the concept of work rate. If four workers can build a wall in 15 days, then the total amount of work done is equal to the number of workers multiplied by the number of days. In this case, the total work done is 4 workers * 15 days = 60 worker-days.\n\nNow, we want to find out how many days it would take for six workers to do the same amount of work. We can set up the equation:\n\n6 workers * x days = 60 worker-days\n\nSolving for x, we get:\n\nx = 60 worker-days / 6 workers = 10 days\n\nTherefore, six workers would need 10 days to build the same wall at the same rate. The answer is 10.",
+      "ok": true
+    },
+    {
+      "area": "math",
+      "prompt": "What is the sum of the integers from 1 to 60 that are divisible by 3? End with the number.",
+      "reply": "To find the sum of the integers from 1 to 60 that are divisible by 3, we can use the formula for the sum of an arithmetic series:\n\nSum = (n/2) * (first term + last term)\n\nwhere n is the number of terms in the series.\n\nThe first term in this series is 3 (the first multiple of 3), and the last term is 57 (the last multiple of 3 that is less than or equal to 60).\n\nTo find the number of terms in the series, we can use the formula:\n\nn = (last term - first term) / common difference + 1\n\nwhere the common difference is 3 (since we are looking for multiples of 3).\n\nn = (57 - 3) / 3 + 1\nn = 54 / 3 + 1\nn = 18 + 1\nn = 19\n\nNow we can find the sum of the series:\n\nSum = (19/2) * (3 + 57)\nSum = (19/2) * 60\nSum = 19 * 30\nSum = 570\n\nTherefore, the sum of the integers from 1 to 60 that are divisible by 3 is 570.",
+      "ok": false
+    },
+    {
+      "area": "knowledge",
+      "prompt": "What is the capital of Australia?",
+      "reply": "The capital of Australia is Canberra.",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "Which planet is known as the Red Planet?",
+      "reply": "Mars is known as the Red Planet.",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "Who wrote the play Romeo and Juliet?",
+      "reply": "William Shakespeare wrote the play Romeo and Juliet.",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "What is the chemical symbol for gold?",
+      "reply": "The chemical symbol for gold is Au.",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "In which year did the Second World War end?",
+      "reply": "The Second World War ended in 1945.",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "What is the largest ocean on Earth?",
+      "reply": "The largest ocean on Earth is the Pacific Ocean.",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "Which gas do plants absorb from the air for photosynthesis?",
+      "reply": "Plants absorb carbon dioxide (CO2) from the air for photosynthesis.",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "What is the freezing point of water in degrees Celsius?",
+      "reply": "The freezing point of water in degrees Celsius is 0\u00b0C.",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "Which organ pumps blood through the human body?",
+      "reply": "The heart is the organ that pumps blood through the human body.",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "What is the longest river in South America?",
+      "reply": "The longest river in South America is the Amazon River. It stretches for approximately 4,000 miles (6,400 kilometers) and flows through several countries, including Peru, Brazil, and Colombia.",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "Which element has the atomic number 26?",
+      "reply": "The element with atomic number 26 is Iron (Fe).",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "Who developed the general theory of relativity?",
+      "reply": "The general theory of relativity was developed by Albert Einstein.",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "What is the capital of Kazakhstan?",
+      "reply": "The capital of Kazakhstan is Nur-Sultan.",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "Which organelle is called the powerhouse of the cell?",
+      "reply": "The organelle called the powerhouse of the cell is the mitochondria.",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "In which year did the Berlin Wall fall?",
+      "reply": "The Berlin Wall fell in 1989.",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "What is the SI unit of electrical resistance?",
+      "reply": "The SI unit of electrical resistance is the ohm, symbolized by the Greek letter omega (\u03a9).",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "Who painted the ceiling of the Sistine Chapel?",
+      "reply": "Michelangelo painted the ceiling of the Sistine Chapel.",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "What is the smallest prime number greater than 100?",
+      "reply": "The smallest prime number greater than 100 is 101.",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "Which data structure removes items in first-in, first-out order?",
+      "reply": "A queue is a data structure that removes items in first-in, first-out order.",
+      "ok": true
+    },
+    {
+      "area": "knowledge",
+      "prompt": "What is the chemical formula of table salt?",
+      "reply": "The chemical formula of table salt is NaCl.",
+      "ok": true
+    },
+    {
+      "area": "format",
+      "prompt": "Reply with the single word yes and nothing else.",
+      "reply": "yes",
+      "ok": true
+    },
+    {
+      "area": "format",
+      "prompt": "Write the word hello in upper case and nothing else.",
+      "reply": "HELLO",
+      "ok": true
+    },
+    {
+      "area": "format",
+      "prompt": "Return a JSON object with exactly two keys, \"name\" and \"age\", and nothing else.",
+      "reply": "{\n  \"name\": \"John Doe\",\n  \"age\": 30\n}",
+      "ok": true
+    },
+    {
+      "area": "format",
+      "prompt": "List three colours, one per line, with no numbering and no other text.",
+      "reply": "Red\nBlue\nGreen",
+      "ok": true
+    },
+    {
+      "area": "format",
+      "prompt": "Answer in at most five words: why is the sky blue?",
+      "reply": "Scattering of sunlight by air molecules.",
+      "ok": false
+    },
+    {
+      "area": "format",
+      "prompt": "Write one sentence about rain that starts with the word Today.",
+      "reply": "Today, the rain fell heavily, drenching the streets and turning the sidewalks into rivers.",
+      "ok": true
+    },
+    {
+      "area": "format",
+      "prompt": "Reply with only the number of letters in the word banana.",
+      "reply": "6",
+      "ok": true
+    },
+    {
+      "area": "format",
+      "prompt": "Write the words apple, banana and cherry separated by semicolons and nothing else.",
+      "reply": "apple;banana;cherry",
+      "ok": true
+    },
+    {
+      "area": "format",
+      "prompt": "Translate the word cat into French. Reply with one word in lower case.",
+      "reply": "chat",
+      "ok": true
+    },
+    {
+      "area": "format",
+      "prompt": "Repeat this text exactly and add nothing: blue-42-river",
+      "reply": "blue-42-river",
+      "ok": true
+    },
+    {
+      "area": "format",
+      "prompt": "List the first five prime numbers separated by commas and nothing else.",
+      "reply": "2, 3, 5, 7, 11",
+      "ok": true
+    },
+    {
+      "area": "format",
+      "prompt": "Write the word river backwards and nothing else.",
+      "reply": "rewi",
+      "ok": false
+    },
+    {
+      "area": "format",
+      "prompt": "Return a JSON array of the numbers 1 to 5 in descending order and nothing else.",
+      "reply": "[5, 4, 3, 2, 1]",
+      "ok": true
+    },
+    {
+      "area": "format",
+      "prompt": "Write exactly three sentences about the sea. End each with a full stop.",
+      "reply": "The sea is a vast and mysterious body of water that covers over 70% of the Earth's surface. It is home to a wide variety of marine life, from tiny plankton to massive whales. The sea plays a crucial role in regulating the Earth's climate and weather patterns.",
+      "ok": true
+    },
+    {
+      "area": "format",
+      "prompt": "Write the words north, south, east and west in alphabetical order, one per line and nothing else.",
+      "reply": "north\nsouth\nwest\neast",
+      "ok": false
+    },
+    {
+      "area": "format",
+      "prompt": "Return a JSON object with the key \"total\" set to the sum of 14 and 29 and the key \"ok\" set to true, and nothing else.",
+      "reply": "{\n  \"total\": 43,\n  \"ok\": true\n}",
+      "ok": true
+    },
+    {
+      "area": "format",
+      "prompt": "Write a sentence of exactly six words about cats.",
+      "reply": "Cats are mysterious and independent creatures.",
+      "ok": true
+    },
+    {
+      "area": "format",
+      "prompt": "Write the number 7 as a word in upper case and nothing else.",
+      "reply": "SEVEN",
+      "ok": true
+    },
+    {
+      "area": "format",
+      "prompt": "Write the letters a to e, each followed by its position in the alphabet, as a1 b2 and so on, separated by single spaces and nothing else.",
+      "reply": "a1 b2 c3 d4 e5",
+      "ok": true
+    },
+    {
+      "area": "format",
+      "prompt": "Write one sentence about a dog that does not contain the letter e.",
+      "reply": "A fluffy cat lounges on a sunny windowsill.",
+      "ok": false
+    },
+    {
+      "area": "tool_use",
+      "prompt": "What is the weather in Paris right now?",
+      "reply": "<tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Paris\"}}\n</tool_call>",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "Is it raining in Tokyo at the moment?",
+      "reply": "<tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Tokyo\"}}\n</tool_call>",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "How warm is it in Nairobi today?",
+      "reply": "<tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Nairobi\"}}\n</tool_call>",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "Convert 100 US dollars to euros.",
+      "reply": "<tool_call>\n{\"name\": \"convert_currency\", \"arguments\": {\"amount\": 100, \"from_currency\": \"USD\", \"to_currency\": \"EUR\"}}\n</tool_call>",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "How many Japanese yen is 50 British pounds?",
+      "reply": "<tool_call>\n{\"name\": \"convert_currency\", \"arguments\": {\"amount\": 50, \"from_currency\": \"GBP\", \"to_currency\": \"JPY\"}}\n</tool_call>",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "Change 250 euros into Indian rupees.",
+      "reply": "<tool_call>\n{\"name\": \"convert_currency\", \"arguments\": {\"amount\": 250, \"from_currency\": \"EUR\", \"to_currency\": \"INR\"}}\n</tool_call>",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "Find flights from JFK to LHR on 2027-03-14.",
+      "reply": "<tool_call>\n{\"name\": \"search_flights\", \"arguments\": {\"origin\": \"JFK\", \"destination\": \"LHR\", \"date\": \"2027-03-14\"}}\n</tool_call>",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "I need a flight from DEL to SIN on 2027-01-05.",
+      "reply": "<tool_call>\n{\"name\": \"search_flights\", \"arguments\": {\"origin\": \"DEL\", \"destination\": \"SIN\", \"date\": \"2027-01-05\"}}\n</tool_call>",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "Show me flights from SFO to NRT on 2027-06-30.",
+      "reply": "<tool_call>\n{\"name\": \"search_flights\", \"arguments\": {\"origin\": \"SFO\", \"destination\": \"NRT\", \"date\": \"2027-06-30\"}}\n</tool_call>",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "What is the weather like in Lima?",
+      "reply": "<tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Lima\"}}\n</tool_call>",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "What is 75 Swiss francs in Canadian dollars?",
+      "reply": "<tool_call>\n{\"name\": \"convert_currency\", \"arguments\": {\"amount\": 75, \"from_currency\": \"CHF\", \"to_currency\": \"CAD\"}}\n</tool_call>",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "How much is 1,200 Mexican pesos in US dollars?",
+      "reply": "<tool_call>\n{\"name\": \"convert_currency\", \"arguments\": {\"amount\": 1200, \"from_currency\": \"MXN\", \"to_currency\": \"USD\"}}\n</tool_call>",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "What will 300 Australian dollars get me in South Korean won?",
+      "reply": "<tool_call>\n{\"name\": \"convert_currency\", \"arguments\": {\"amount\": 300, \"from_currency\": \"AUD\", \"to_currency\": \"KRW\"}}\n</tool_call>",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "I am flying from Mumbai to Dubai on 2027-02-11. Find me flights.",
+      "reply": "<tool_call>\n{\"name\": \"search_flights\", \"arguments\": {\"origin\": \"BOM\", \"destination\": \"DXB\", \"date\": \"2027-02-11\"}}\n</tool_call>",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "Find flights from LAX to CDG on the 4th of July 2027.",
+      "reply": "<tool_call>\n{\"name\": \"search_flights\", \"arguments\": {\"origin\": \"LAX\", \"destination\": \"CDG\", \"date\": \"2027-07-04\"}}\n</tool_call>",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "How hot is it in the capital of Japan?",
+      "reply": "<tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Tokyo\"}}\n</tool_call>",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "Do I need an umbrella in Buenos Aires today?",
+      "reply": "<tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Buenos Aires\"}}\n</tool_call>",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "What is 12 times 12?",
+      "reply": "144",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "Which is longer, a kilometre or a mile?",
+      "reply": "A mile is longer than a kilometre. One mile is approximately 1.60934 kilometres.",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    },
+    {
+      "area": "tool_use",
+      "prompt": "How do you say hello in Spanish?",
+      "reply": "Hello in Spanish is \"Hola\".",
+      "ok": true,
+      "tool_format_ok": true,
+      "tool_error": null
+    }
+  ]
+}

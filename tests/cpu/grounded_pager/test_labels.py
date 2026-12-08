@@ -12,13 +12,15 @@ from scripts.grounded_pager import generate, render, task
 from scripts.grounded_pager.faults import (
     COLLATERAL_WARNINGS,
     FAMILIES,
+    HUB_HEAVY_CLIENT,
+    HUB_PRESSURE,
     UNNAMED_VICTIM_ERRORS,
     UNNAMED_VICTIM_WARNINGS,
     VICTIM_ERRORS,
     VICTIM_WARNINGS,
     Wording,
 )
-from scripts.grounded_pager.topology import QUEUE
+from scripts.grounded_pager.topology import PROXY, QUEUE, STORE
 
 SAMPLE = 500
 
@@ -181,6 +183,8 @@ def test_alert_names_a_victim_downstream_of_which_the_fault_sits(split):
         if QUEUE in FAMILIES[incident.item["fault_family"]].requires:
             (queue,) = incident.topology.of_kind(QUEUE)
             assert _reaches(incident, named, queue) and queue in incident.topology.callees(root)
+        elif incident.hub is not None:
+            assert _reaches(incident, named, incident.hub) and incident.hub in incident.topology.callees(root)
         else:
             assert _reaches(incident, named, root)
 
@@ -190,7 +194,7 @@ def test_blame_chain_from_the_alert_ends_at_the_root(split):
     """Each victim's first line names the dependency it sees failing, or reads as the family's direct symptom."""
     for incident in _incidents(split):
         root, family = incident.item["root_service"], FAMILIES[incident.item["fault_family"]]
-        direct = dict(family.first_victims(incident.topology, root))
+        direct = dict(reversed(generate.first_victims(family, incident.topology, root, incident.hub)))
         first_lines: dict[str, str] = {}
         for log in (line.record for line in _lines(incident, render.LOGS)):
             if log.role == render.VICTIM:
@@ -248,3 +252,40 @@ def test_victim_lines_do_not_always_name_the_family(split):
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))
+
+
+@pytest.mark.parametrize("split", ("train_shared", "val_shared"))
+def test_shared_dependency_incidents_leave_no_log_trail_to_the_root(split):
+    """The alert's chain of named dependencies ends at the shared store, which another caller, the root, saturates."""
+    named_by_hub = 0
+    for incident in _incidents(split):
+        root, hub = incident.item["root_service"], incident.hub
+        assert incident.item["fault_family"] in task.SHARED_DEPENDENCY_FAULTS
+        assert incident.topology.kinds[hub] in (STORE, PROXY)
+        assert root in incident.topology.callers(hub) and len(incident.topology.callers(hub)) > 1
+        logs = [line.record for line in _lines(incident, render.LOGS)]
+        first_lines: dict[str, str] = {}
+        for log in logs:
+            if log.role == render.VICTIM:
+                first_lines.setdefault(log.service, log.text)
+        current, hops = incident.alert_victim, 0
+        while current != hub:
+            hops += 1
+            assert hops <= generate.SHARED_ALERT_MAX_HOP and current != root, incident.item["id"]
+            (current,) = [
+                callee
+                for callee in incident.topology.callees(current)
+                if re.search(rf"(?<![a-z0-9_]){callee}(?![a-z0-9_])", first_lines[current])
+            ]
+        hub_logs = [log for log in logs if log.service == hub and log.t >= incident.t0]
+        assert len(hub_logs) >= 2 and all(
+            _matches(log.text, _both(HUB_PRESSURE) + _both(HUB_HEAVY_CLIENT)) for log in hub_logs
+        )
+        named_by_hub += any(_matches(log.text, _both(HUB_HEAVY_CLIENT)) for log in hub_logs)
+        (hub_metric,) = [line.record for line in _lines(incident, render.METRICS) if line.record.service == hub]
+        assert int(hub_metric.before) < int(hub_metric.after)
+    assert 0.3 <= named_by_hub / len(_incidents(split)) <= 0.5
+
+
+def test_plain_splits_have_no_shared_dependency():
+    assert all(incident.hub is None for split in ("train", "test", "heldout") for incident in _incidents(split))
