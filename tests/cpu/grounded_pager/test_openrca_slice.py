@@ -353,5 +353,116 @@ def test_sustained_anomaly_outranks_single_tick_blip(tmp_path: Path) -> None:
     assert inc.overview[0].startswith("app01 ")
 
 
+def test_per_day_stats_isolate_cross_day_baseline_drift(tmp_path: Path) -> None:
+    """High variance on a later telemetry day must not mask an anomaly on an earlier day."""
+    sys_dir = tmp_path / "Telecom"
+    _write_csv(
+        sys_dir / "record.csv",
+        ["timestamp", "component", "reason"],
+        [{"timestamp": "1586535000", "component": "docker_003", "reason": "CPU fault"}],
+    )
+    day1 = []
+    for tick in range(100):
+        ts = str(1586500000 + tick * 60)
+        day1.append({"timestamp": ts, "cmdb_id": "docker_003", "name": "cpu_used", "itemid": "1", "value": "2.0"})
+    for tick in range(10):
+        ts = str(1586534500 + tick * 60)
+        val = "100.0" if 2 <= tick <= 7 else "2.0"
+        day1.append({"timestamp": ts, "cmdb_id": "docker_003", "name": "cpu_used", "itemid": "1", "value": val})
+    _write_csv(
+        sys_dir / "telemetry" / "2020_04_11" / "metric" / "m.csv",
+        ["timestamp", "cmdb_id", "name", "itemid", "value"],
+        day1,
+    )
+    day2 = [
+        {
+            "timestamp": str(1590500000 + tick * 60),
+            "cmdb_id": "docker_003",
+            "name": "cpu_used",
+            "itemid": "1",
+            "value": "95.0" if tick % 2 else "5.0",
+        }
+        for tick in range(400)
+    ]
+    _write_csv(
+        sys_dir / "telemetry" / "2020_05_27" / "metric" / "m.csv",
+        ["timestamp", "cmdb_id", "name", "itemid", "value"],
+        day2,
+    )
+    (inc,) = openrca_slice.build_slice(sys_dir, window_seconds=1800)
+    assert inc.overview == ("docker_003 1 of 1",)
+
+
+def test_multi_itemid_metrics_are_evaluated_independently_and_deduplicated(tmp_path: Path) -> None:
+    """Multiple itemids sharing one KPI name must not combine into one inflated series or duplicate lines."""
+    sys_dir = tmp_path / "Telecom"
+    _write_csv(
+        sys_dir / "record.csv",
+        ["timestamp", "component", "reason"],
+        [{"timestamp": "1586535000", "component": "docker_003", "reason": "CPU fault"}],
+    )
+    rows = []
+    for tick in range(400):
+        ts = str(1586480000 + tick * 60)
+        rows.append({"timestamp": ts, "cmdb_id": "docker_003", "name": "cpu_used", "itemid": "c1", "value": "2.0"})
+        for disk in range(4):
+            rows.append(
+                {
+                    "timestamp": ts,
+                    "cmdb_id": "os_022",
+                    "name": "disk_io_util",
+                    "itemid": f"d{disk}",
+                    "value": "10.0" if tick % 4 else "12.0",
+                }
+            )
+    for tick in range(10):
+        ts = str(1586534500 + tick * 60)
+        cpu = "100.0" if 2 <= tick <= 7 else "2.0"
+        rows.append({"timestamp": ts, "cmdb_id": "docker_003", "name": "cpu_used", "itemid": "c1", "value": cpu})
+        for disk in range(4):
+            val = "40.0" if 4 <= tick <= 5 else "10.0"
+            rows.append(
+                {"timestamp": ts, "cmdb_id": "os_022", "name": "disk_io_util", "itemid": f"d{disk}", "value": val}
+            )
+    _write_csv(
+        sys_dir / "telemetry" / "2020_04_11" / "metric" / "m.csv",
+        ["timestamp", "cmdb_id", "name", "itemid", "value"],
+        rows,
+    )
+    (inc,) = openrca_slice.build_slice(sys_dir, window_seconds=1800)
+    assert inc.overview[0].startswith("docker_003 ")
+    os_lines = inc.answer("read_metrics", "os_022").splitlines()
+    assert sum("disk_io_util" in line for line in os_lines) == 1
+
+
+def test_non_finite_metric_values_do_not_poison_stats(tmp_path: Path) -> None:
+    """NaN and Inf cells in telemetry CSVs are skipped instead of poisoning day-wide mean and std."""
+    sys_dir = tmp_path / "Bank"
+    _write_csv(
+        sys_dir / "record.csv",
+        ["timestamp", "component", "reason"],
+        [{"timestamp": "1700003000", "component": "app01", "reason": "high CPU usage"}],
+    )
+    rows = [
+        {"timestamp": str(1699900000 + tick * 60), "cmdb_id": "app01", "kpi_name": "cpu_util", "value": "10.0"}
+        for tick in range(40)
+    ]
+    rows += [
+        {"timestamp": "1699905000", "cmdb_id": "app01", "kpi_name": "cpu_util", "value": "NaN"},
+        {"timestamp": "1699905060", "cmdb_id": "app01", "kpi_name": "cpu_util", "value": "inf"},
+        {"timestamp": "1700002900", "cmdb_id": "app01", "kpi_name": "cpu_util", "value": "10.0"},
+        {"timestamp": "1700002960", "cmdb_id": "app01", "kpi_name": "cpu_util", "value": "95.0"},
+        {"timestamp": "1700003020", "cmdb_id": "app01", "kpi_name": "cpu_util", "value": "96.0"},
+    ]
+    _write_csv(
+        sys_dir / "telemetry" / "2023_11_14" / "metric" / "m.csv",
+        ["timestamp", "cmdb_id", "kpi_name", "value"],
+        rows,
+    )
+    (inc,) = openrca_slice.build_slice(sys_dir, window_seconds=1800)
+    assert inc.overview == ("app01 1 of 1",)
+    assert "cpu_util 10 -> 96" in inc.answer("read_metrics", "app01")
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))

@@ -151,7 +151,10 @@ class _Window:
 
     start: int
     end: int
-    metrics: dict[tuple[str, str], list[tuple[int, float]]] = field(default_factory=lambda: defaultdict(list))
+    metrics: dict[tuple[str, str, str], list[tuple[int, float]]] = field(default_factory=lambda: defaultdict(list))
+    metric_days: dict[tuple[str, str, str], dict[str, int]] = field(
+        default_factory=lambda: defaultdict(lambda: defaultdict(int))
+    )
     logs: dict[str, list[tuple[int, str]]] = field(default_factory=lambda: defaultdict(list))
     span_service: dict[str, str] = field(default_factory=dict)
     span_parent: dict[str, str] = field(default_factory=dict)
@@ -220,25 +223,28 @@ def _record_fault(record: dict[str, str]) -> str:
     return _normalize_fault(record.get("reason") or record.get("fault_type") or record.get("anomaly_type") or "fault")
 
 
-def _metric_points(row: dict[str, str]) -> Iterator[tuple[str, str, float]]:
-    """``(service, kpi, value)`` of one metric row, in the long (``kpi_name``/``name``, ``value``) or wide layout."""
+def _metric_points(row: dict[str, str]) -> Iterator[tuple[str, str, str, float]]:
+    """``(service, kpi, item_id, value)`` of one metric row, in long (``kpi_name``/``name``, ``value``) or wide layout."""
     service = _normalize_service(
         row.get("cmdb_id") or row.get("service") or row.get("serviceName") or row.get("tc") or "unknown"
     )
+    item_id = (row.get("itemid") or "").strip()
     if "value" in row or "kpi_name" in row or "metric" in row or "name" in row:
         pairs = [(row.get("kpi_name") or row.get("name") or row.get("metric") or "kpi", row.get("value") or "")]
     else:
         pairs = [(column, value or "") for column, value in row.items() if column not in _ID_COLUMNS]
     for name, raw in pairs:
         try:
-            yield service, _normalize_service(name), float(raw)
+            value = float(raw)
         except ValueError:
             continue
+        if math.isfinite(value):
+            yield service, _normalize_service(name), item_id, value
 
 
 @dataclass
 class _MetricStats:
-    """Running min, max and Welford mean/M2 for one ``(service, metric)`` across all telemetry read."""
+    """Running min, max and Welford mean/M2 for one ``(service, metric, item_id)`` over one telemetry day."""
 
     low: float
     high: float
@@ -263,9 +269,9 @@ class _MetricStats:
 
 def _collect_telemetry(
     data_dir: Path, windows: dict[int, _Window], window_seconds: int
-) -> dict[tuple[str, str], _MetricStats]:
+) -> dict[str, dict[tuple[str, str, str], _MetricStats]]:
     """Fills ``windows`` (keyed by window start) from every telemetry file in one pass each, and returns each
-    metric's day-wide range and Welford moments over all the data read."""
+    metric's day-wide range and Welford moments keyed by telemetry day directory."""
     telemetry_root = data_dir / "telemetry"
     if not telemetry_root.is_dir():
         raise FileNotFoundError(f"OpenRCA telemetry/ directory not found under {data_dir}")
@@ -273,84 +279,97 @@ def _collect_telemetry(
     def window_of(raw_ts: str) -> _Window | None:
         return windows.get(_parse_ts(raw_ts) // window_seconds * window_seconds) if raw_ts else None
 
-    stats: dict[tuple[str, str], _MetricStats] = {}
-    for row in _iter_csv_rows(list(telemetry_root.glob("*/metric/*.csv"))):
-        raw_ts = row.get("timestamp") or row.get("time") or row.get("startTime") or ""
-        if not raw_ts:
-            continue
-        window = window_of(raw_ts)
-        for service, name, value in _metric_points(row):
-            key = (service, name)
-            entry = stats.get(key)
-            if entry is None:
-                entry = _MetricStats(low=value, high=value)
-                stats[key] = entry
-            entry.update(value)
-            if window is not None:
-                window.metrics[key].append((_parse_ts(raw_ts), value))
-    for row in _iter_csv_rows(list(telemetry_root.glob("*/log/*.csv"))):
-        raw_ts = row.get("timestamp") or row.get("time") or ""
-        window = window_of(raw_ts)
-        message = (row.get("value") or row.get("message") or row.get("log") or "").strip()
-        if window is not None and message:
-            service = _normalize_service(row.get("cmdb_id") or row.get("service") or "unknown")
-            window.logs[service].append((_parse_ts(raw_ts), message))
-    for row in _iter_csv_rows(list(telemetry_root.glob("*/trace/*.csv"))):
-        window = window_of(row.get("timestamp") or row.get("start_time") or row.get("startTime") or "")
-        span = (row.get("span_id") or row.get("id") or "").strip()
-        service = _normalize_service(row.get("cmdb_id") or row.get("service") or row.get("serviceName") or "")
-        if window is not None and span and service != "unknown_svc":
-            window.span_service[span] = service
-            parent = (row.get("parent_span") or row.get("parent_id") or row.get("pid") or "").strip()
-            if parent:
-                window.span_parent[span] = parent
-            downstream = _normalize_service(row.get("dsName") or "")
-            if downstream != "unknown_svc" and downstream != service:
-                window.direct_edges.add((service, downstream))
-    return stats
+    stats_by_day: dict[str, dict[tuple[str, str, str], _MetricStats]] = {}
+    day_dirs = sorted(path for path in telemetry_root.iterdir() if path.is_dir())
+    for day_dir in day_dirs:
+        day_name = day_dir.name
+        day_stats: dict[tuple[str, str, str], _MetricStats] = {}
+        stats_by_day[day_name] = day_stats
+        for row in _iter_csv_rows(list(day_dir.glob("metric/*.csv"))):
+            raw_ts = row.get("timestamp") or row.get("time") or row.get("startTime") or ""
+            if not raw_ts:
+                continue
+            ts = _parse_ts(raw_ts)
+            window = windows.get(ts // window_seconds * window_seconds)
+            for service, name, item_id, value in _metric_points(row):
+                key = (service, name, item_id)
+                entry = day_stats.get(key)
+                if entry is None:
+                    entry = _MetricStats(low=value, high=value)
+                    day_stats[key] = entry
+                entry.update(value)
+                if window is not None:
+                    window.metrics[key].append((ts, value))
+                    window.metric_days[key][day_name] += 1
+        for row in _iter_csv_rows(list(day_dir.glob("log/*.csv"))):
+            raw_ts = row.get("timestamp") or row.get("time") or ""
+            window = window_of(raw_ts)
+            message = (row.get("value") or row.get("message") or row.get("log") or "").strip()
+            if window is not None and message:
+                service = _normalize_service(row.get("cmdb_id") or row.get("service") or "unknown")
+                window.logs[service].append((_parse_ts(raw_ts), message))
+        for row in _iter_csv_rows(list(day_dir.glob("trace/*.csv"))):
+            window = window_of(row.get("timestamp") or row.get("start_time") or row.get("startTime") or "")
+            span = (row.get("span_id") or row.get("id") or "").strip()
+            service = _normalize_service(row.get("cmdb_id") or row.get("service") or row.get("serviceName") or "")
+            if window is not None and span and service != "unknown_svc":
+                window.span_service[span] = service
+                parent = (row.get("parent_span") or row.get("parent_id") or row.get("pid") or "").strip()
+                if parent:
+                    window.span_parent[span] = parent
+                downstream = _normalize_service(row.get("dsName") or "")
+                if downstream != "unknown_svc" and downstream != service:
+                    window.direct_edges.add((service, downstream))
+    return stats_by_day
 
 
 def _metric_moves(
-    window: _Window, service: str, stats: dict[tuple[str, str], _MetricStats]
+    window: _Window, service: str, stats: dict[str, dict[tuple[str, str, str], _MetricStats]]
 ) -> list[tuple[float, bool, str, float, float]]:
-    """The service's metrics as ``(-score, is_sharp, name, first, extreme)``, sharpest anomaly first. Large telemetry
-    series use day-wide z-scores (filtering tiny quantization and binary 0/1 blips); short series fall back to
-    window range share."""
-    ranked = []
-    for (owner, name), series in window.metrics.items():
+    """The service's metrics as ``(-magnitude, is_sharp, name, first, extreme)``, sharpest anomaly first. Large
+    telemetry series use per-day z-scores (filtering tiny quantization and binary 0/1 blips); multi-instance KPIs
+    sharing a name via distinct ``itemid``s are evaluated independently and reduced to the sharpest instance."""
+    best_by_name: dict[str, tuple[float, bool, str, float, float]] = {}
+    for key, series in window.metrics.items():
+        owner, name, _ = key
         if owner != service:
             continue
-        entry = stats[(owner, name)]
+        day_counts = window.metric_days[key]
+        day_name = max(day_counts, key=day_counts.__getitem__)
+        entry = stats[day_name][key]
         span = entry.high - entry.low
         scale = max(abs(entry.high), abs(entry.low))
-        series.sort()
-        first = series[0][1]
+        ordered = sorted(series)
+        first = ordered[0][1]
         if entry.count >= ZSCORE_MIN_SAMPLES:
             if span <= ZSCORE_MIN_RELATIVE_RANGE * scale:
                 continue
-            if entry.low == 0.0 and entry.high <= 1.0 and all(val in (0.0, 1.0) for _, val in series):
+            if entry.low == 0.0 and entry.high <= 1.0 and all(val in (0.0, 1.0) for _, val in ordered):
                 continue
             std = entry.std
             if std <= 1e-9:
                 continue
             extreme = max(
-                (val for _, val in series),
+                (val for _, val in ordered),
                 key=lambda val: (abs(val - entry.mean), abs(val - first)),
             )
             share = abs(extreme - first) / span
             if share < ZSCORE_MIN_RANGE_SHARE:
                 continue
-            zs = [abs(val - entry.mean) / std for _, val in series]
+            zs = [abs(val - entry.mean) / std for _, val in ordered]
             excess_z = sum(z - SHARP_ZSCORE for z in zs if z > SHARP_ZSCORE)
             magnitude = SHARP_ZSCORE + excess_z if excess_z > 0.0 else max(zs)
-            ranked.append((-magnitude, magnitude > SHARP_ZSCORE, name, first, extreme))
+            candidate = (-magnitude, magnitude > SHARP_ZSCORE, name, first, extreme)
         else:
             if span <= MIN_RELATIVE_RANGE * scale:
                 continue
-            extreme = max((val for _, val in series), key=lambda val: abs(val - first))
+            extreme = max((val for _, val in ordered), key=lambda val: abs(val - first))
             share = abs(extreme - first) / span
-            ranked.append((-share, share > SHARP_MOVE_SHARE, name, first, extreme))
-    return sorted(ranked)
+            candidate = (-share, share > SHARP_MOVE_SHARE, name, first, extreme)
+        prev = best_by_name.get(name)
+        if prev is None or candidate < prev:
+            best_by_name[name] = candidate
+    return sorted(best_by_name.values())
 
 
 def _metric_lines(moves: list[tuple[float, bool, str, float, float]], service: str) -> list[str]:
@@ -392,7 +411,7 @@ def _build_incident(
     index: int,
     record: dict[str, str],
     window: _Window,
-    stats: dict[tuple[str, str], _MetricStats],
+    stats: dict[str, dict[tuple[str, str, str], _MetricStats]],
     faults: tuple[str, ...],
 ) -> OpenRCAIncident | None:
     """The incident of one record, or ``None`` when its window holds no telemetry of the root service. Nothing shown
@@ -401,7 +420,9 @@ def _build_incident(
     fault = _record_fault(record)
     edges = window.edges()
     services = sorted(
-        {service for service, _ in window.metrics} | set(window.logs) | {service for edge in edges for service in edge}
+        {service for service, _, _ in window.metrics}
+        | set(window.logs)
+        | {service for edge in edges for service in edge}
     )
     if root not in services:
         return None

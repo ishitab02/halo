@@ -92,5 +92,30 @@ def test_cause_aligned_lines_separates_disk_space_from_disk_io():
     assert io_chosen[0]["line_id"] == "L001"
 
 
+def test_cause_aligned_lines_db_connection_not_captured_by_disk_io():
+    lines = [
+        {"line_id": "L001", "text": "L001 db_007 disk_io_util 5 -> 45"},
+        {"line_id": "L002", "text": "L002 db_007 session_pct 0.02 -> 0.92"},
+        {"line_id": "L003", "text": "L003 db_007 login_per_sec 1.1 -> 17.2"},
+    ]
+    chosen = openrca_traces._cause_aligned_lines(lines, "db_connection_limit")
+    assert [line["line_id"] for line in chosen[:2]] == ["L002", "L003"]
+
+
+def test_cause_aligned_lines_matches_kpi_not_service_name_or_short_substrings():
+    db_lines = [
+        {"line_id": "L001", "text": "L001 mysql02 oslinux_filesystem_fscapacity 10 -> 50"},
+        {"line_id": "L002", "text": "L002 mysql02 mysql_3306_threadsrunning 1 -> 17"},
+    ]
+    assert openrca_traces._cause_aligned_lines(db_lines, "db_connection_limit")[0]["line_id"] == "L002"
+
+    net_lines = [
+        {"line_id": "L001", "text": "L001 web01 error_count 0 -> 10"},
+        {"line_id": "L002", "text": "L002 web01 usr_time 5 -> 20"},
+        {"line_id": "L003", "text": "L003 web01 tcp_retrans 0 -> 120"},
+    ]
+    assert openrca_traces._cause_aligned_lines(net_lines, "network_latency")[0]["line_id"] == "L003"
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))

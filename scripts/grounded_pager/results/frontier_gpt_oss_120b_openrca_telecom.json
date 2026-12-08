@@ -16,7 +16,7 @@
     "max_new_tokens": 1024
   },
   "generator_version": "1.6.0",
-  "git_commit": "7efa634e9359eecdc1c8cc99a5822580f7ed729a",
+  "git_commit": "8f4feed3381977112ed17022e083996cecefcac4",
   "item_sources": {
     "openrca": {
       "source": "https://github.com/microsoft/OpenRCA",
@@ -24,8 +24,8 @@
       "n": 14
     }
   },
-  "wall_clock_seconds": 70.391,
-  "throughput_episodes_per_second": 0.597,
+  "wall_clock_seconds": 66.752,
+  "throughput_episodes_per_second": 0.629,
   "runtime_estimate": {
     "total_episodes": 42,
     "batch_size": 14,
@@ -45,15 +45,15 @@
         "completed": 1.0,
         "truncated": 0.0,
         "used_tools": 1.0,
-        "tool_calls": 6.5,
-        "queried_root": 0.3095,
-        "empty_turns_rate": 0.0,
+        "tool_calls": 6.7619,
+        "queried_root": 0.4524,
+        "empty_turns_rate": 0.0476,
         "length_capped_rate": 0.0,
         "valid_tool_call_rate": 1.0,
-        "tool_calls_per_correct_answer": 6.3333,
+        "tool_calls_per_correct_answer": 6.7222,
         "tool_calls_per_grounded_correct": null,
         "ungrounded_share": 1.0,
-        "exact_acc": 0.1429,
+        "exact_acc": 0.1667,
         "grounded_correct": 0.0,
         "format_ok": 1.0,
         "evidence_precision": 0.0,
@@ -63,15 +63,15 @@
         "completed": 0.0,
         "truncated": 0.0,
         "used_tools": 0.0,
-        "tool_calls": 0.3113,
-        "queried_root": 0.0412,
-        "empty_turns_rate": 0.0,
+        "tool_calls": 0.1649,
+        "queried_root": 0.0825,
+        "empty_turns_rate": 0.0412,
         "length_capped_rate": 0.0,
         "valid_tool_call_rate": 0.0,
-        "tool_calls_per_correct_answer": 0.4714,
+        "tool_calls_per_correct_answer": 0.7515,
         "tool_calls_per_grounded_correct": null,
         "ungrounded_share": 0.0,
-        "exact_acc": 0.1237,
+        "exact_acc": 0.0412,
         "grounded_correct": 0.0,
         "format_ok": 0.0,
         "evidence_precision": 0.0,
@@ -84,19 +84,19 @@
           "completed": 1.0,
           "truncated": 0.0,
           "used_tools": 1.0,
-          "tool_calls": 6.7143,
-          "queried_root": 0.3571,
-          "empty_turns_rate": 0.0,
+          "tool_calls": 6.8571,
+          "queried_root": 0.5,
+          "empty_turns_rate": 0.0714,
           "length_capped_rate": 0.0,
-          "exact_acc": 0.2143,
+          "exact_acc": 0.1429,
           "grounded_correct": 0.0,
           "format_ok": 1.0,
           "evidence_precision": 0.0,
           "cited_unseen": 0.0,
-          "total_tool_call_attempts": 94,
-          "total_valid_tool_calls": 94,
+          "total_tool_call_attempts": 96,
+          "total_valid_tool_calls": 96,
           "valid_tool_call_rate": 1.0,
-          "tool_calls_per_correct_answer": 6.0,
+          "tool_calls_per_correct_answer": 7.5,
           "tool_calls_per_grounded_correct": null,
           "ungrounded_share": 1.0,
           "by_fault_family": {
@@ -104,121 +104,9 @@
               "n": 6,
               "exact_acc": 0.1667,
               "grounded_correct": 0.0,
-              "tool_calls": 6.8333,
+              "tool_calls": 6.6667,
               "valid_tool_call_rate": 1.0,
-              "tool_calls_per_correct_answer": 7.0
-            },
-            "db_close": {
-              "n": 2,
-              "exact_acc": 0.0,
-              "grounded_correct": 0.0,
-              "tool_calls": 7.5,
-              "valid_tool_call_rate": 1.0,
-              "tool_calls_per_correct_answer": null
-            },
-            "db_connection_limit": {
-              "n": 3,
-              "exact_acc": 0.3333,
-              "grounded_correct": 0.0,
-              "tool_calls": 7.0,
-              "valid_tool_call_rate": 1.0,
-              "tool_calls_per_correct_answer": 7.0
-            },
-            "network_delay": {
-              "n": 3,
-              "exact_acc": 0.3333,
-              "grounded_correct": 0.0,
-              "tool_calls": 5.6667,
-              "valid_tool_call_rate": 1.0,
-              "tool_calls_per_correct_answer": 4.0
-            }
-          }
-        },
-        "1": {
-          "n": 14,
-          "lost": [],
-          "completed": 1.0,
-          "truncated": 0.0,
-          "used_tools": 1.0,
-          "tool_calls": 6.6429,
-          "queried_root": 0.2857,
-          "empty_turns_rate": 0.0,
-          "length_capped_rate": 0.0,
-          "exact_acc": 0.2143,
-          "grounded_correct": 0.0,
-          "format_ok": 1.0,
-          "evidence_precision": 0.0,
-          "cited_unseen": 0.0,
-          "total_tool_call_attempts": 93,
-          "total_valid_tool_calls": 93,
-          "valid_tool_call_rate": 1.0,
-          "tool_calls_per_correct_answer": 6.6667,
-          "tool_calls_per_grounded_correct": null,
-          "ungrounded_share": 1.0,
-          "by_fault_family": {
-            "cpu_fault": {
-              "n": 6,
-              "exact_acc": 0.1667,
-              "grounded_correct": 0.0,
-              "tool_calls": 5.8333,
-              "valid_tool_call_rate": 1.0,
-              "tool_calls_per_correct_answer": 5.0
-            },
-            "db_close": {
-              "n": 2,
-              "exact_acc": 0.0,
-              "grounded_correct": 0.0,
-              "tool_calls": 7.5,
-              "valid_tool_call_rate": 1.0,
-              "tool_calls_per_correct_answer": null
-            },
-            "db_connection_limit": {
-              "n": 3,
-              "exact_acc": 0.0,
-              "grounded_correct": 0.0,
-              "tool_calls": 7.0,
-              "valid_tool_call_rate": 1.0,
-              "tool_calls_per_correct_answer": null
-            },
-            "network_delay": {
-              "n": 3,
-              "exact_acc": 0.6667,
-              "grounded_correct": 0.0,
-              "tool_calls": 7.3333,
-              "valid_tool_call_rate": 1.0,
-              "tool_calls_per_correct_answer": 7.5
-            }
-          }
-        },
-        "2": {
-          "n": 14,
-          "lost": [],
-          "completed": 1.0,
-          "truncated": 0.0,
-          "used_tools": 1.0,
-          "tool_calls": 6.1429,
-          "queried_root": 0.2857,
-          "empty_turns_rate": 0.0,
-          "length_capped_rate": 0.0,
-          "exact_acc": 0.0,
-          "grounded_correct": 0.0,
-          "format_ok": 1.0,
-          "evidence_precision": 0.0,
-          "cited_unseen": 0.0,
-          "total_tool_call_attempts": 87,
-          "total_valid_tool_calls": 87,
-          "valid_tool_call_rate": 1.0,
-          "tool_calls_per_correct_answer": null,
-          "tool_calls_per_grounded_correct": null,
-          "ungrounded_share": null,
-          "by_fault_family": {
-            "cpu_fault": {
-              "n": 6,
-              "exact_acc": 0.0,
-              "grounded_correct": 0.0,
-              "tool_calls": 5.3333,
-              "valid_tool_call_rate": 1.0,
-              "tool_calls_per_correct_answer": null
+              "tool_calls_per_correct_answer": 8.0
             },
             "db_close": {
               "n": 2,
@@ -230,9 +118,65 @@
             },
             "db_connection_limit": {
               "n": 3,
+              "exact_acc": 0.3333,
+              "grounded_correct": 0.0,
+              "tool_calls": 7.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": 7.0
+            },
+            "network_delay": {
+              "n": 3,
               "exact_acc": 0.0,
               "grounded_correct": 0.0,
-              "tool_calls": 6.6667,
+              "tool_calls": 7.3333,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            }
+          }
+        },
+        "1": {
+          "n": 14,
+          "lost": [],
+          "completed": 1.0,
+          "truncated": 0.0,
+          "used_tools": 1.0,
+          "tool_calls": 6.8571,
+          "queried_root": 0.5,
+          "empty_turns_rate": 0.0714,
+          "length_capped_rate": 0.0,
+          "exact_acc": 0.1429,
+          "grounded_correct": 0.0,
+          "format_ok": 1.0,
+          "evidence_precision": 0.0,
+          "cited_unseen": 0.0,
+          "total_tool_call_attempts": 96,
+          "total_valid_tool_calls": 96,
+          "valid_tool_call_rate": 1.0,
+          "tool_calls_per_correct_answer": 6.0,
+          "tool_calls_per_grounded_correct": null,
+          "ungrounded_share": 1.0,
+          "by_fault_family": {
+            "cpu_fault": {
+              "n": 6,
+              "exact_acc": 0.3333,
+              "grounded_correct": 0.0,
+              "tool_calls": 6.5,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": 6.0
+            },
+            "db_close": {
+              "n": 2,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 8.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "db_connection_limit": {
+              "n": 3,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 7.0,
               "valid_tool_call_rate": 1.0,
               "tool_calls_per_correct_answer": null
             },
@@ -240,7 +184,63 @@
               "n": 3,
               "exact_acc": 0.0,
               "grounded_correct": 0.0,
-              "tool_calls": 7.0,
+              "tool_calls": 6.6667,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            }
+          }
+        },
+        "2": {
+          "n": 14,
+          "lost": [],
+          "completed": 1.0,
+          "truncated": 0.0,
+          "used_tools": 1.0,
+          "tool_calls": 6.5714,
+          "queried_root": 0.3571,
+          "empty_turns_rate": 0.0,
+          "length_capped_rate": 0.0,
+          "exact_acc": 0.2143,
+          "grounded_correct": 0.0,
+          "format_ok": 1.0,
+          "evidence_precision": 0.0,
+          "cited_unseen": 0.0,
+          "total_tool_call_attempts": 92,
+          "total_valid_tool_calls": 92,
+          "valid_tool_call_rate": 1.0,
+          "tool_calls_per_correct_answer": 6.6667,
+          "tool_calls_per_grounded_correct": null,
+          "ungrounded_share": 1.0,
+          "by_fault_family": {
+            "cpu_fault": {
+              "n": 6,
+              "exact_acc": 0.3333,
+              "grounded_correct": 0.0,
+              "tool_calls": 5.8333,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": 6.5
+            },
+            "db_close": {
+              "n": 2,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 7.5,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "db_connection_limit": {
+              "n": 3,
+              "exact_acc": 0.3333,
+              "grounded_correct": 0.0,
+              "tool_calls": 6.6667,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": 7.0
+            },
+            "network_delay": {
+              "n": 3,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 7.3333,
               "valid_tool_call_rate": 1.0,
               "tool_calls_per_correct_answer": null
             }

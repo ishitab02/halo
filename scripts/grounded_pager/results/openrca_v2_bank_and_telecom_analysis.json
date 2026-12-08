@@ -5,15 +5,16 @@
   "trace_builder": "scripts/grounded_pager/openrca_traces.py",
   "changes": [
     "Replaced range-share/peak-z ranking with sustained excess z-deviation above SHARP_ZSCORE summed across the window so multi-tick faults outrank single-tick blips.",
+    "Scoped Welford stats and ranges per telemetry day directory (so multi-day directories do not mix week-apart baselines) and per metric itemid (with per-name sharpest-instance deduplication so multi-disk hosts do not inflate excess z-scores), skipping non-finite CSV values.",
     "Updated overview to 2 count-led slots plus 3 peak-score slots (OVERVIEW_COUNT_SLOTS = 2) and raised METRICS_PER_SERVICE to 12.",
     "Added Telecom CSV schema support (name/serviceName/startTime/dsName direct edges).",
-    "Added cause-aligned KPI evidence selection in openrca_traces.py with most-specific-first matching so JVM OOM heap cites memory/heap lines rather than CPU lines and disk space cites filesystem lines rather than disk I/O."
+    "Added cause-aligned KPI evidence selection in openrca_traces.py with token-aware most-specific-first fault matching and KPI-column-only matching so JVM OOM heap cites memory/heap lines, disk space cites filesystem lines, and db_connection_limit is not captured by disk I/O."
   ],
   "overview_recall": {
     "bank_train_8days_n120": {
-      "first": "55/120",
-      "top3": "80/120",
-      "top5": "89/120",
+      "first": "42/120",
+      "top3": "87/120",
+      "top5": "95/120",
       "previous_v4_top5": "75/120"
     },
     "bank_test_2021_03_04_n16": {
@@ -27,9 +28,9 @@
         "2020_04_11",
         "2020_05_27"
       ],
-      "first": "1/14",
-      "top3": "2/14",
-      "top5": "5/14",
+      "first": "2/14",
+      "top3": "5/14",
+      "top5": "9/14",
       "services_per_incident": "56-58"
     }
   },
@@ -78,28 +79,28 @@
       "summary_file": "scripts/grounded_pager/results/frontier_gpt_oss_120b_openrca_telecom.json",
       "root_component_per_seed": [
         0.2143,
-        0.2857,
-        0.0714
+        0.1429,
+        0.2143
       ],
       "root_component_hits": "8/42",
       "root_component_mean": 0.1905,
-      "component_and_cause_hits": "6/42",
-      "component_and_cause_mean": 0.1429,
-      "queried_root": 0.3095,
+      "component_and_cause_hits": "7/42",
+      "component_and_cause_mean": 0.1667,
+      "queried_root": 0.4524,
       "format_ok": 1.0
     }
   },
   "sft_v5_dataset": {
     "modal_volume_path": "grounded-pager-runs:/grounded-pager-data/investigation_sft_mixed_v5.jsonl",
-    "total_rows": 1287,
-    "task_rows": 1094,
-    "general_rows_ultrachat_200k": 193,
+    "total_rows": 1294,
+    "task_rows": 1100,
+    "general_rows_ultrachat_200k": 194,
     "injection_scan_findings": 0,
     "contamination_vs_test_heldout_realworld_bankv2": {
       "eval_rows": 396,
       "exact_duplicate_pairs": 0,
       "pairs_above_threshold": 0,
-      "max_jaccard_estimate": 0.046875
+      "max_jaccard_estimate": 0.09375
     },
     "contamination_vs_telecom": {
       "eval_rows": 14,

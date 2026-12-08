@@ -29,15 +29,19 @@ WHY_TEMPLATES = (
     "{service} is where the metrics moved furthest: {facts}.",
     "The cited lines are {service}'s own metrics: {facts}.",
 )
-# Ordered most-specific first; first matching rule supplies the KPI substrings preferred as evidence.
-CAUSE_METRIC_HINTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
-    (("oom", "heap", "memory"), ("heap", "jvmmemory", "mem", "gc")),
-    (("jvm_cpu",), ("jvm_cpuload", "jvm_thread", "cpuload", "cpuutil", "cpu")),
-    (("cpu",), ("cpucpuutil", "cpuusertime", "singlecpuutil", "cpuload", "cpu")),
-    (("disk_space", "space"), ("filesystem", "fsused", "fsavail", "fsinode", "fs")),
-    (("disk", "i_o", "io"), ("dskread", "dskrtps", "dskwrite", "dsk", "cpuwio", "disk", "io")),
-    (("network", "packet", "latency", "delay", "loss"), ("net", "tcp", "packet", "bandwidth", "mrt", "rr", "sr")),
-    (("db", "conn"), ("mysql", "conn", "thread", "lock", "innodb", "session", "tnsping")),
+# Ordered most-specific first: (fault tokens/phrases, KPI stem substrings, KPI whole-token matches).
+CAUSE_METRIC_HINTS: tuple[tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]], ...] = (
+    (("oom", "heap", "memory"), ("heap", "jvmmemory", "mem"), ("gc",)),
+    (("jvm_cpu",), ("jvm_cpuload", "jvm_thread", "cpuload", "cpuutil", "cpu"), ()),
+    (("cpu",), ("cpucpuutil", "cpuusertime", "singlecpuutil", "cpuload", "cpu"), ()),
+    (("disk_space", "space"), ("filesystem", "fsused", "fsavail", "fscapacity", "fsinode"), ("fs",)),
+    (("disk", "i_o", "io"), ("dskread", "dskrtps", "dskwrite", "dsk", "cpuwio", "disk"), ("io",)),
+    (
+        ("network", "packet", "latency", "delay", "loss"),
+        ("net", "tcp", "packet", "bandwidth", "sent_queue"),
+        ("mrt", "rr", "sr"),
+    ),
+    (("db", "conn", "connection"), ("mysql", "conn", "thread", "lock", "innodb", "session", "sess", "login", "tnsping", "dbtime"), ()),
 )
 
 
@@ -45,17 +49,34 @@ def _overview_services(row: dict) -> list[str]:
     return [entry.split(" ", 1)[0] for entry in row["overview"]]
 
 
+def _matches_fault(fault: str, keys: tuple[str, ...]) -> bool:
+    lower = fault.lower()
+    tokens = set(lower.split("_"))
+    padded = f"_{lower}_"
+    return any(f"_{key}_" in padded if "_" in key else key in tokens for key in keys)
+
+
+def _metric_kpi(line: dict) -> str:
+    parts = line["text"].split(" ", 3)
+    return parts[2].lower() if len(parts) >= 3 else line["text"].lower()
+
+
+def _matches_kpi(kpi: str, stems: tuple[str, ...], exact_tokens: tuple[str, ...]) -> bool:
+    tokens = set(kpi.split("_"))
+    return any(stem in kpi for stem in stems) or any(tok in tokens for tok in exact_tokens)
+
+
 def _cause_aligned_lines(lines: list[dict], fault: str) -> list[dict]:
     """Prefer root metric lines whose KPI name matches the training record's cause domain, then pad with top movers."""
-    lower = fault.lower()
-    hints: tuple[str, ...] = ()
-    for keys, tokens in CAUSE_METRIC_HINTS:
-        if any(k in lower for k in keys):
-            hints = tokens
+    stems: tuple[str, ...] = ()
+    exact_tokens: tuple[str, ...] = ()
+    for keys, rule_stems, rule_tokens in CAUSE_METRIC_HINTS:
+        if _matches_fault(fault, keys):
+            stems, exact_tokens = rule_stems, rule_tokens
             break
-    if not hints:
+    if not stems and not exact_tokens:
         return lines[: task.MAX_EVIDENCE_IDS]
-    matched = [line for line in lines if any(hint in line["text"].lower() for hint in hints)]
+    matched = [line for line in lines if _matches_kpi(_metric_kpi(line), stems, exact_tokens)]
     others = [line for line in lines if line not in matched]
     return (matched + others)[: task.MAX_EVIDENCE_IDS]
 
