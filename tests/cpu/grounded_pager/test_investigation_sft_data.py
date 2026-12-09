@@ -92,6 +92,30 @@ def test_a_repeated_teacher_row_is_refused():
         build(teacher=[*teacher, teacher[0]])
 
 
+def test_one_trace_per_incident_keeps_the_first_file_s_trace():
+    first = teacher_rows(3)
+    scripted = [{**row, "id": row["id"].removesuffix("-s0"), "teacher": "script: stub"} for row in teacher_rows(5)]
+    pairs, counts = investigation_sft_data.build_mixed_pairs(
+        [*first, *scripted], [], SOURCE, 0.0, 10**6, 42, one_trace_per_incident=True
+    )
+    assert counts["task_rows_same_incident_dropped"] == 3
+    by_seed = {row["seed"]: row["teacher"] for row, _ in pairs}
+    assert by_seed == {
+        FIRST: TEACHER,
+        FIRST + 1: TEACHER,
+        FIRST + 2: TEACHER,
+        FIRST + 3: "script: stub",
+        FIRST + 4: "script: stub",
+    }
+
+
+def test_without_the_flag_every_trace_of_an_incident_is_kept():
+    first = teacher_rows(2)
+    scripted = [{**row, "id": row["id"].removesuffix("-s0")} for row in first]
+    pairs, counts = build(teacher=[*first, *scripted], general=[], share=0.0)
+    assert counts["task_rows_same_incident_dropped"] == 0 and len(pairs) == 4
+
+
 @pytest.mark.parametrize(
     ("change", "message"),
     [

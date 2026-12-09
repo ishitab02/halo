@@ -22,7 +22,7 @@ if str(REPO_ROOT) not in sys.path:
 from scripts.grounded_pager import investigation, scoring, task  # noqa: E402
 
 OPENRCA_REPO = "https://github.com/microsoft/OpenRCA"
-OPENRCA_LICENSE = "MIT (code) / CC-BY-SA-4.0 (telemetry)"
+OPENRCA_LICENSE = "MIT (code) / CC-BY-NC-4.0 (telemetry and labels)"
 OPENRCA_SPLIT = "openrca"
 METRICS_PER_SERVICE = 12
 LOGS_PER_SERVICE = 8
