@@ -1,0 +1,45 @@
+{
+  "role": "development: the adapter and traces were changed while these sets were scored (commits 8f4feed3, 110a9a92)",
+  "adapter_commit": "addd7120",
+  "model": "sft_v5b",
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "bank_2021_03_04": {
+    "incidents": 16,
+    "root_component_hits_per_seed": [
+      8,
+      9,
+      9
+    ],
+    "root_component_hits": "26/48",
+    "component_and_cause_hits": "17/48",
+    "queried_root": 1.0,
+    "hits_by_root": {
+      "ig01": "3/6",
+      "mg01": "4/6",
+      "mg02": "9/12",
+      "mysql02": "0/6",
+      "redis02": "7/12",
+      "tomcat02": "0/3",
+      "tomcat03": "3/3"
+    }
+  },
+  "telecom_2020_04_11_and_2020_05_27": {
+    "incidents": 14,
+    "root_component_hits_per_seed": [
+      4,
+      5,
+      3
+    ],
+    "root_component_hits": "12/42",
+    "component_and_cause_hits": "12/42",
+    "queried_root": 0.643
+  },
+  "files": [
+    "sft_v5b_openrca_bank_development.json",
+    "sft_v5b_openrca_telecom_development.json"
+  ]
+}

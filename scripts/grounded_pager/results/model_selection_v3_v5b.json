@@ -1,0 +1,78 @@
+{
+  "selection_rule": "Select the model with the highest mean grounded-correct over val, val_shared and val_metrics (3 seeds each), provided its general check is within 3 points of base (75/80). Written in the team log before any v5b score.",
+  "items_per_split": 100,
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "metric": "grounded_correct, percent",
+  "base": {
+    "val": [
+      7.0,
+      6.0,
+      5.0
+    ],
+    "val_shared": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "val_metrics": [
+      1.0,
+      3.0,
+      1.0
+    ],
+    "mean_of_split_means": 2.56,
+    "general_check": "75/80"
+  },
+  "sft_v3": {
+    "val": [
+      88.0,
+      90.0,
+      89.0
+    ],
+    "val_shared": [
+      95.0,
+      96.0,
+      95.0
+    ],
+    "val_metrics": [
+      12.0,
+      10.0,
+      13.0
+    ],
+    "mean_of_split_means": 65.33,
+    "general_check": "74/80"
+  },
+  "sft_v5b": {
+    "val": [
+      85.0,
+      82.0,
+      81.0
+    ],
+    "val_shared": [
+      91.0,
+      93.0,
+      94.0
+    ],
+    "val_metrics": [
+      89.0,
+      92.0,
+      88.0
+    ],
+    "mean_of_split_means": 88.34,
+    "general_check": "73/80"
+  },
+  "selected": "sft_v5b",
+  "notes": [
+    "sft_v5b is below sft_v3 on val and val_shared; its lead comes from val_metrics.",
+    "sft_v3 scored 91.3 on val on Dec 8 and 89.0 here, same items and seeds: run-to-run noise of about 2 points."
+  ],
+  "files": [
+    "selection_base_val_val_shared_val_metrics.json",
+    "selection_sft_v3_val_val_shared_val_metrics.json",
+    "selection_sft_v5b_val_val_shared_val_metrics.json",
+    "general_check_sft_v5b.json"
+  ]
+}

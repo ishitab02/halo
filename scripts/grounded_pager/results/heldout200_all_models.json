@@ -1,0 +1,43 @@
+{
+  "set": "heldout split, seeds 1,500,000 to 1,500,199 (the whole heldout split; the 500-item runs add 300 fresh_heldout items after these)",
+  "metric": "grounded_correct, percent, seeds 0 1 2",
+  "source": "first 200 episodes of each 500-item heldout run",
+  "base_qwen3_4b": {
+    "per_seed": [
+      3.5,
+      2.5,
+      3.0
+    ],
+    "mean": 3.0
+  },
+  "sft_v2": {
+    "per_seed": [
+      37.0,
+      35.0,
+      37.0
+    ],
+    "mean": 36.33
+  },
+  "sft_v3": {
+    "per_seed": [
+      42.5,
+      44.5,
+      45.0
+    ],
+    "mean": 44.0
+  },
+  "sft_v5b": {
+    "per_seed": [
+      45.5,
+      49.0,
+      46.0
+    ],
+    "mean": 46.83
+  },
+  "files": [
+    "base_qwen3_4b_test_heldout500_realworld.json",
+    "sft_v2_test_heldout500_realworld.json",
+    "sft_v3_test_heldout500_realworld.json",
+    "sft_v5b_test_heldout500_realworld.json"
+  ]
+}
