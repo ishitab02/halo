@@ -1,0 +1,516 @@
+{
+  "model": "Qwen/Qwen3-4B-Instruct-2507",
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "call_budget": 8,
+  "max_turns": 12,
+  "batch_size": 32,
+  "omit_heldout_fault_names": false,
+  "sampling": {
+    "temperature": 0.7,
+    "top_p": 0.8,
+    "top_k": 20,
+    "max_new_tokens": 1024
+  },
+  "generator_version": "1.6.0",
+  "git_commit": null,
+  "item_sources": {
+    "openrca": {
+      "source": "https://github.com/microsoft/OpenRCA",
+      "rows_file": "openrca_market_blind.jsonl",
+      "n": 98
+    }
+  },
+  "wall_clock_seconds": 680.463,
+  "throughput_episodes_per_second": 0.432,
+  "runtime_estimate": {
+    "total_episodes": 294,
+    "batch_size": 32,
+    "assumed_model": "Qwen/Qwen3-4B-Instruct-2507 (bf16, sdpa)",
+    "cold_load_seconds": 90.0,
+    "h100_seconds": 457.5,
+    "h100_minutes": 7.62,
+    "h100_within_30m_budget": true,
+    "h200_seconds": 348.7,
+    "h200_minutes": 5.81,
+    "h200_within_30m_budget": true
+  },
+  "splits": {
+    "openrca": {
+      "n_items": 98,
+      "mean": {
+        "completed": 1.0,
+        "truncated": 0.0,
+        "used_tools": 1.0,
+        "tool_calls": 7.8231,
+        "queried_root": 0.1122,
+        "empty_turns_rate": 0.0,
+        "length_capped_rate": 0.0,
+        "valid_tool_call_rate": 1.0,
+        "tool_calls_per_correct_answer": 5.0,
+        "tool_calls_per_grounded_correct": null,
+        "ungrounded_share": 1.0,
+        "exact_acc": 0.0204,
+        "grounded_correct": 0.0,
+        "format_ok": 0.1497,
+        "evidence_precision": 0.0,
+        "cited_unseen": 0.8775
+      },
+      "std": {
+        "completed": 0.0,
+        "truncated": 0.0,
+        "used_tools": 0.0,
+        "tool_calls": 0.0236,
+        "queried_root": 0.0102,
+        "empty_turns_rate": 0.0,
+        "length_capped_rate": 0.0,
+        "valid_tool_call_rate": 0.0,
+        "tool_calls_per_correct_answer": 0.0,
+        "tool_calls_per_grounded_correct": null,
+        "ungrounded_share": 0.0,
+        "exact_acc": 0.0,
+        "grounded_correct": 0.0,
+        "format_ok": 0.0118,
+        "evidence_precision": 0.0,
+        "cited_unseen": 0.0368
+      },
+      "per_seed": {
+        "0": {
+          "n": 98,
+          "lost": [],
+          "completed": 1.0,
+          "truncated": 0.0,
+          "used_tools": 1.0,
+          "tool_calls": 7.8367,
+          "queried_root": 0.1224,
+          "empty_turns_rate": 0.0,
+          "length_capped_rate": 0.0,
+          "exact_acc": 0.0204,
+          "grounded_correct": 0.0,
+          "format_ok": 0.1633,
+          "evidence_precision": 0.0,
+          "cited_unseen": 0.9184,
+          "total_tool_call_attempts": 771,
+          "total_valid_tool_calls": 771,
+          "valid_tool_call_rate": 1.0,
+          "tool_calls_per_correct_answer": 5.0,
+          "tool_calls_per_grounded_correct": null,
+          "ungrounded_share": 1.0,
+          "by_fault_family": {
+            "container_cpu_load": {
+              "n": 7,
+              "exact_acc": 0.1429,
+              "grounded_correct": 0.0,
+              "tool_calls": 7.4286,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": 6.0
+            },
+            "container_memory_load": {
+              "n": 7,
+              "exact_acc": 0.1429,
+              "grounded_correct": 0.0,
+              "tool_calls": 7.4286,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": 4.0
+            },
+            "container_network_latency": {
+              "n": 3,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 8.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "container_network_packet_corruption": {
+              "n": 6,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 8.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "container_network_packet_retransmission": {
+              "n": 8,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 8.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "container_packet_loss": {
+              "n": 2,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 8.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "container_process_termination": {
+              "n": 3,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 7.3333,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "container_read_i_o_load": {
+              "n": 8,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 8.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "container_write_i_o_load": {
+              "n": 3,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 8.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "node_cpu_load": {
+              "n": 9,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 8.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "node_cpu_spike": {
+              "n": 4,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 7.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "node_disk_read_i_o_consumption": {
+              "n": 9,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 7.7778,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "node_disk_space_consumption": {
+              "n": 10,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 8.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "node_disk_write_i_o_consumption": {
+              "n": 10,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 8.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "node_memory_consumption": {
+              "n": 9,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 8.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            }
+          }
+        },
+        "1": {
+          "n": 98,
+          "lost": [],
+          "completed": 1.0,
+          "truncated": 0.0,
+          "used_tools": 1.0,
+          "tool_calls": 7.8367,
+          "queried_root": 0.102,
+          "empty_turns_rate": 0.0,
+          "length_capped_rate": 0.0,
+          "exact_acc": 0.0204,
+          "grounded_correct": 0.0,
+          "format_ok": 0.1429,
+          "evidence_precision": 0.0,
+          "cited_unseen": 0.8673,
+          "total_tool_call_attempts": 769,
+          "total_valid_tool_calls": 769,
+          "valid_tool_call_rate": 1.0,
+          "tool_calls_per_correct_answer": 5.0,
+          "tool_calls_per_grounded_correct": null,
+          "ungrounded_share": 1.0,
+          "by_fault_family": {
+            "container_cpu_load": {
+              "n": 7,
+              "exact_acc": 0.1429,
+              "grounded_correct": 0.0,
+              "tool_calls": 7.4286,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": 6.0
+            },
+            "container_memory_load": {
+              "n": 7,
+              "exact_acc": 0.1429,
+              "grounded_correct": 0.0,
+              "tool_calls": 7.2857,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": 4.0
+            },
+            "container_network_latency": {
+              "n": 3,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 8.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "container_network_packet_corruption": {
+              "n": 6,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 8.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "container_network_packet_retransmission": {
+              "n": 8,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 8.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "container_packet_loss": {
+              "n": 2,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 8.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "container_process_termination": {
+              "n": 3,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 7.6667,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "container_read_i_o_load": {
+              "n": 8,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 8.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "container_write_i_o_load": {
+              "n": 3,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 8.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "node_cpu_load": {
+              "n": 9,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 8.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "node_cpu_spike": {
+              "n": 4,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 7.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "node_disk_read_i_o_consumption": {
+              "n": 9,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 7.8889,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "node_disk_space_consumption": {
+              "n": 10,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 7.9,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "node_disk_write_i_o_consumption": {
+              "n": 10,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 8.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "node_memory_consumption": {
+              "n": 9,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 8.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            }
+          }
+        },
+        "2": {
+          "n": 98,
+          "lost": [],
+          "completed": 1.0,
+          "truncated": 0.0,
+          "used_tools": 1.0,
+          "tool_calls": 7.7959,
+          "queried_root": 0.1122,
+          "empty_turns_rate": 0.0,
+          "length_capped_rate": 0.0,
+          "exact_acc": 0.0204,
+          "grounded_correct": 0.0,
+          "format_ok": 0.1429,
+          "evidence_precision": 0.0,
+          "cited_unseen": 0.8469,
+          "total_tool_call_attempts": 769,
+          "total_valid_tool_calls": 769,
+          "valid_tool_call_rate": 1.0,
+          "tool_calls_per_correct_answer": 5.0,
+          "tool_calls_per_grounded_correct": null,
+          "ungrounded_share": 1.0,
+          "by_fault_family": {
+            "container_cpu_load": {
+              "n": 7,
+              "exact_acc": 0.1429,
+              "grounded_correct": 0.0,
+              "tool_calls": 7.4286,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": 6.0
+            },
+            "container_memory_load": {
+              "n": 7,
+              "exact_acc": 0.1429,
+              "grounded_correct": 0.0,
+              "tool_calls": 7.4286,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": 4.0
+            },
+            "container_network_latency": {
+              "n": 3,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 8.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "container_network_packet_corruption": {
+              "n": 6,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 8.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "container_network_packet_retransmission": {
+              "n": 8,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 8.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "container_packet_loss": {
+              "n": 2,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 8.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "container_process_termination": {
+              "n": 3,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 7.3333,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "container_read_i_o_load": {
+              "n": 8,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 8.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "container_write_i_o_load": {
+              "n": 3,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 8.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "node_cpu_load": {
+              "n": 9,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 8.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "node_cpu_spike": {
+              "n": 4,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 7.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "node_disk_read_i_o_consumption": {
+              "n": 9,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 7.6667,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "node_disk_space_consumption": {
+              "n": 10,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 8.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "node_disk_write_i_o_consumption": {
+              "n": 10,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 7.7,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            },
+            "node_memory_consumption": {
+              "n": 9,
+              "exact_acc": 0.0,
+              "grounded_correct": 0.0,
+              "tool_calls": 8.0,
+              "valid_tool_call_rate": 1.0,
+              "tool_calls_per_correct_answer": null
+            }
+          }
+        }
+      }
+    }
+  }
+}

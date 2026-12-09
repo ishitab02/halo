@@ -1,0 +1,61 @@
+{
+  "role": "blind test: built after v5b was selected, with the adapter as committed at c0768f6f; scored once per model; nothing changed because of it",
+  "benchmark": "OpenRCA (https://github.com/microsoft/OpenRCA), Market system, cloudbed-1 and cloudbed-2",
+  "data_copy_used": "huggingface.co/datasets/cdreetz/OpenRCA (third-party mirror)",
+  "license": "CC BY-NC 4.0 (telemetry and labels)",
+  "rows_sha256": "1b19a5a294b8b654ba6c40ba156051b64772206186165de535b3be7188503dbc",
+  "incidents": 98,
+  "incidents_by_cloudbed": {
+    "cloudbed-1": 44,
+    "cloudbed-2": 54
+  },
+  "services_per_incident": "268 to 278",
+  "cause_names_offered": 15,
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "metric": "root component named in the final reply; component and cause both right",
+  "base_qwen3_4b": {
+    "root_component_hits_per_seed": [
+      3,
+      3,
+      2
+    ],
+    "root_component_hits": "8/294",
+    "component_and_cause_hits": "6/294",
+    "format_ok": 0.15,
+    "queried_root": 0.112
+  },
+  "sft_v5b": {
+    "root_component_hits_per_seed": [
+      25,
+      23,
+      27
+    ],
+    "root_component_hits": "75/294",
+    "component_and_cause_hits": "43/294",
+    "format_ok": 1.0,
+    "queried_root": 0.418,
+    "hits_by_root_kind": {
+      "node_1 to node_6 (host faults)": "75/153",
+      "pods and services": "0/141"
+    }
+  },
+  "paired_root_component_diff": {
+    "diff": 0.2279,
+    "ci95_low": 0.1395,
+    "ci95_high": 0.3197,
+    "method": "incident-level bootstrap, 2,000 resamples, seed 0"
+  },
+  "uniform_guess_over_services": "about 0.004",
+  "notes": [
+    "Every sft_v5b hit is a host-level fault (node_*); it names no faulty pod or service correctly.",
+    "The base model's final reply is well-formed in 15% of episodes, so part of its low score is format."
+  ],
+  "files": [
+    "base_qwen3_4b_openrca_market_blind.json",
+    "sft_v5b_openrca_market_blind.json"
+  ]
+}
