@@ -323,9 +323,8 @@ def parse_tool_call(reply: str) -> tuple[dict | None, str | None]:
         if expected_type == "number":
             if not isinstance(value, int | float) or isinstance(value, bool) or not math.isfinite(value):
                 return None, "bad_arg_type"
-        elif expected_type == "string":
-            if not isinstance(value, str) or not value.strip():
-                return None, "bad_arg_type"
+        elif expected_type == "string" and (not isinstance(value, str) or not value.strip()):
+            return None, "bad_arg_type"
     return call, None
 
 
@@ -355,9 +354,7 @@ def no_tool_format_ok(reply: str) -> bool:
     if _BARE_TOOL_JSON.search(reply):
         return False
     parsed = _json_body(reply.strip())
-    if isinstance(parsed, dict) and parsed.get("name") in TOOL_SCHEMAS and "arguments" in parsed:
-        return False
-    return True
+    return not (isinstance(parsed, dict) and parsed.get("name") in TOOL_SCHEMAS and "arguments" in parsed)
 
 
 def no_tool_ok(reply: str, accepted: tuple[str, ...]) -> bool:

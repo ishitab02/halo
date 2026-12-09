@@ -3,6 +3,8 @@ and the 80-prompt suite stays fixed."""
 
 from collections import Counter
 
+import pytest
+
 from scripts.grounded_pager import general_check
 
 
@@ -54,7 +56,9 @@ def test_format_rules():
 def test_tool_call_needs_the_name_and_arguments():
     call = '<tool_call>\n{"name": "get_weather", "arguments": {"city": "Paris"}}\n</tool_call>'
     assert general_check.tool_ok(call, "get_weather", {"city": "paris"})
-    assert general_check.tool_ok(_wrap_call("get_weather", {"city": "Paris, France"}), "get_weather", {"city": "paris"})
+    assert general_check.tool_ok(
+        _wrap_call("get_weather", {"city": "Paris, France"}), "get_weather", {"city": "paris"}
+    )
     assert not general_check.tool_ok(call, "get_weather", {"city": "tokyo"})
     assert not general_check.tool_ok(call, "search_flights", {})
     assert not general_check.tool_ok("The weather in Paris is sunny.", "get_weather", {"city": "paris"})
@@ -63,7 +67,9 @@ def test_tool_call_needs_the_name_and_arguments():
 
 def test_tool_call_rejects_format_and_schema_drift():
     valid_fx = _wrap_call("convert_currency", {"amount": 75, "from_currency": "CHF", "to_currency": "CAD"})
-    assert general_check.tool_ok(valid_fx, "convert_currency", {"amount": 75, "from_currency": "chf", "to_currency": "cad"})
+    assert general_check.tool_ok(
+        valid_fx, "convert_currency", {"amount": 75, "from_currency": "chf", "to_currency": "cad"}
+    )
     # Numeric exactness & JSON type check (not substring "75" in 750, and not string "75").
     assert not general_check.tool_ok(
         _wrap_call("convert_currency", {"amount": 750, "from_currency": "CHF", "to_currency": "CAD"}),

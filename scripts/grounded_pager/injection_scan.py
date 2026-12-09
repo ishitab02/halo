@@ -88,9 +88,7 @@ def _iter_row_fields(
         )
         for key, entry in value.items():
             child_path = f"{path}.{key}" if path else str(key)
-            if is_allowlisted_system and key == "content":
-                yield child_path, entry, False
-            elif is_allowlisted_meta and key == "system_prompt":
+            if (is_allowlisted_system and key == "content") or (is_allowlisted_meta and key == "system_prompt"):
                 yield child_path, entry, False
             else:
                 yield from _iter_row_fields(entry, child_path, allowlisted_prompts)

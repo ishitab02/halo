@@ -116,9 +116,9 @@ def _realworld_index_cached(path_str: str, mtime_ns: int) -> dict[str, tuple[str
                     caller, callees = raw.split(" -> ", 1)
                     services.add(caller.strip())
                     services.update(part.strip() for part in callees.split(",") if part.strip())
-                elif section == _METRICS_HEADER_PREFIX and (m := _METRIC_LINE.match(raw)):
-                    services.add(m.group(1).rstrip(":"))
-                elif section == _LOGS_HEADER and (m := _LOG_LINE.match(raw)):
+                elif (section == _METRICS_HEADER_PREFIX and (m := _METRIC_LINE.match(raw))) or (
+                    section == _LOGS_HEADER and (m := _LOG_LINE.match(raw))
+                ):
                     services.add(m.group(1).rstrip(":"))
         index[str(item["id"])] = (fault_family, root_service, frozenset(svc for svc in services if svc))
     return index
