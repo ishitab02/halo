@@ -46,10 +46,10 @@ bash scripts/grounded_pager/train_investigating_pager.sh /tmp/investigating-page
 
 <!-- GPUs it needs, the GPU type you measured on, and how many minutes it takes. -->
 
-One H100, inside the Halo image from the checkout root. It trains the LoRA from `examples/sft/qwen3/qwen3-4b-investigating-pager-sft-lora.yaml` on the HuggingFace dataset `ishitab/investigating-pager-sft-v5b` and merges it into `/tmp/investigating-pager/merged`. To score a model, base or trained:
+One H100, inside the Halo image from the checkout root. It trains the LoRA from `examples/sft/qwen3/qwen3-4b-investigating-pager-sft-lora.yaml` on the HuggingFace dataset `investigating-pager/investigating-pager-sft-v5b` and merges it into `/tmp/investigating-pager/merged`. To score a model, base or trained:
 
 ```bash
-python scripts/grounded_pager/investigation_eval_local.py --model ishitab/investigating-pager-qwen3-4b --seeds 0 1 2 --out /tmp/investigating-pager-eval
+python scripts/grounded_pager/investigation_eval_local.py --model investigating-pager/investigating-pager-qwen3-4b --seeds 0 1 2 --out /tmp/investigating-pager-eval
 ```
 
 Add `--item_seed_offset <n>` for fresh items.
@@ -58,15 +58,17 @@ Add `--item_seed_offset <n>` for fresh items.
 
 <!-- Anyone else's published work you reused, with links, or "nothing". The same entries as builds_on. -->
 
-To be filled with the team.
+- [OpenRCA](https://github.com/microsoft/OpenRCA) (Microsoft; Xu et al., ICLR 2025): Bank telemetry and labels for 95 training rows, and the Bank, Telecom and Market data of the real-system evals. Our OpenRCA adapter follows its task design. Telemetry and labels are CC BY-NC 4.0.
+- [UltraChat 200k](https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k): 261 general-chat rows copied unchanged into the training data. MIT.
 
 ## Limits
 
 <!-- Where it does not help, what it costs, what you did not test. -->
 
 - On the 30 realworld incidents the trained model scores below an earlier checkpoint of ours (82.2 against 95.6).
-- On OpenRCA Market every correct answer is a host-level fault; pod and service faults are never found.
-- The two fault families held out of training split sharply on heldout-500: clock_skew 89.8%, queue_consumer_stall 8.1%.
+- A scripted rule with no model (read metrics, name the service whose metric crosses a fault threshold) scores 76.7 on those 30 incidents, so realworld mostly tests reading metrics.
+- On OpenRCA Market most of the score comes from the overview line: its first service alone is right on 19.4% of incidents, and the model beats that rule by 6.1 points, not significantly. Every correct answer is a host-level fault; pod and service faults are never found.
+- The two fault families held out of training split sharply on heldout-500: clock_skew 89.8%, queue_consumer_stall 8.1%; on queue_consumer_stall the scripted demonstrator alone reaches 34.5%.
 - The OpenRCA setup is guided (a half-hour window, an overview line, the list of possible causes) and is not comparable with the official OpenRCA leaderboard.
 - The 95 OpenRCA rows in the training data are CC BY-NC 4.0.
 
