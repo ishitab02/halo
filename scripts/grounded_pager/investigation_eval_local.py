@@ -83,8 +83,9 @@ EMPTY_TURN_NUDGE_NO_REASONING = (
     "now, or give your final answer, with the best solution you have."
 )
 
-# Sized so the default splits and three seeds fit the 30-minute rerun at the measured rate below.
-DEFAULT_ITEM_COUNTS = {**pager_eval.DEFAULT_ITEM_COUNTS, "test": 150, "heldout": 150}
+# Sized so one model's run, three seeds, fits 30 minutes at the measured rate below: base, trained and fresh-item runs
+# together fit the 2-hour eval. heldout 200 is the whole heldout split.
+DEFAULT_ITEM_COUNTS = {**pager_eval.DEFAULT_ITEM_COUNTS, "test": 100, "heldout": 200}
 
 # The slowest rate measured for a fine-tuned Qwen3-4B (bf16, sdpa, batch 32) on one H100; a fine-tune makes more tool
 # calls per episode than the base. The H200 figure is that rate scaled by 0.7 and is not measured.
@@ -337,11 +338,10 @@ def _parse_bundle_into_investigation(item: dict) -> investigation.Investigation:
                 svc = explicit_line_services.get(match.group(1), match.group(2).rstrip(":"))
                 add_service(svc)
                 metric_rows.append((match.group(1), svc, raw_line))
-        elif section == LOGS:
-            if match := _LOG_PREFIX.match(raw_line):
-                svc = explicit_line_services.get(match.group(1), match.group(2).rstrip(":"))
-                add_service(svc)
-                log_rows.append((match.group(1), svc, raw_line))
+        elif section == LOGS and (match := _LOG_PREFIX.match(raw_line)):
+            svc = explicit_line_services.get(match.group(1), match.group(2).rstrip(":"))
+            add_service(svc)
+            log_rows.append((match.group(1), svc, raw_line))
 
     if "answer" in item and "|" in str(item["answer"]):
         add_service(str(item["answer"]).split("|", 1)[0])

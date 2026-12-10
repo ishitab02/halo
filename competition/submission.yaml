@@ -28,13 +28,13 @@ track: "ft-hf"
 # Best-use tracks this project also enters, one per partner platform you used:
 #   modal, baseten, nebius (Token Factory), openrouter, firecrawl, lovable, white-circle
 # They aren't separate projects. Each is judged on its own.
-partner_tracks: []
+partner_tracks: ["modal", "nebius"]
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: ""
+title: "Investigating Pager: a 4B on-call model that investigates an incident with tools and names its root cause"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: ""
+description: "Qwen3-4B-Instruct-2507 trained with Halo LoRA SFT to investigate a production incident through four tools (read_logs, read_metrics, read_events, list_dependencies) within an 8-call budget, then answer service|fault and cite the log lines that prove it. Training data: 1,740 rows of simulated incidents with trajectories from a gpt-oss-120b teacher (kept only when a deterministic checker confirmed the answer and the evidence) and from a scripted demonstrator, 95 rows of real OpenRCA Bank telemetry, and 261 UltraChat rows to hold general ability. Labels come from the simulator, never from a model. The eval scores a model on generated test incidents, on two fault families never trained on, on 30 hand-written incidents, and can draw fresh items from new seeds."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -54,10 +54,10 @@ base_commit: "6fe2d75d1a099a2a4648d18ea526f0fc8f463ff2"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: ""       # ONE command that reproduces your result
-  config: ""        # path of the configuration it uses, if any
+  command: "bash scripts/grounded_pager/train_investigating_pager.sh /tmp/investigating-pager"       # ONE command that reproduces your result
+  config: "examples/sft/qwen3/qwen3-4b-investigating-pager-sft-lora.yaml"        # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
-  hardware: ""      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
+  hardware: "H100"      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
   minutes: null     # how long the command takes on that hardware
 
 # ------------------------------------------------------------------------------------------------------------
@@ -68,18 +68,26 @@ run:
 # and the same data. With a reference row, python scripts/benchmarks/reference/compare.py run measures both,
 # and compare.py report prints the block for this section (README, "Measuring an optimization").
 result:
-  metric: ""        # what you measured, for example "tokens per second per GPU" or "task success"
-  unit: ""
-  baseline: null    # headline number WITHOUT your change (base commit, or the base model)
-  value: null       # the same WITH it
-  repeats: null     # how many times you measured each side. At least 3.
-  seed: null
-  conditions: ""    # anything else that fixes the measurement: batch size, context length, sampling settings
+  metric: "grounded-correct on the test split: the answer service|fault is right and the cited lines prove it"        # what you measured, for example "tokens per second per GPU" or "task success"
+  unit: "percent of 100 incidents, mean of 3 sampling seeds"
+  baseline: 1.7    # headline number WITHOUT your change (base commit, or the base model)
+  value: 90.7       # the same WITH it
+  repeats: 3     # how many times you measured each side. At least 3.
+  seed: 42
+  conditions: "Sampling seeds 0 1 2; temperature 0.7, top_p 0.8, top_k 20, 1,024 new tokens per turn; 8 tool calls and 12 turns at most; transformers bf16 on 1x H100. seed is the training seed."    # anything else that fixes the measurement: batch size, context length, sampling settings
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
-  points: []        # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
+  points:        # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
+    - {label: "test, 100 incidents, grounded-correct %", baseline: 1.7, value: 90.7}
+    - {label: "heldout split, 200 incidents of two fault families never trained on, grounded-correct %", baseline: 3.0, value: 46.8}
+    - {label: "heldout, 500 incidents (the 200 plus 300 fresh_heldout), grounded-correct %", baseline: 1.9, value: 48.1}
+    - {label: "realworld, 30 hand-written incidents, grounded-correct %", baseline: 3.3, value: 82.2}
+    - {label: "fresh test, 100 new-seed incidents (item_seed_offset 424242), grounded-correct %", baseline: 0.7, value: 91.3}
+    - {label: "fresh heldout, 200 new-seed incidents (item_seed_offset 424242), grounded-correct %", baseline: 0.8, value: 50.7}
+    - {label: "OpenRCA Market, 98 real incidents x 3 seeds, system never trained on, root component right %", baseline: 2.7, value: 25.5}
+    - {label: "general check, 80 prompts (instruction following, knowledge, math, tool use), prompts passed", baseline: 75, value: 73}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -102,15 +110,15 @@ optimization:
 # 5. Post-training tracks                                                                         (ft-* only)
 # ------------------------------------------------------------------------------------------------------------
 finetune:
-  checkpoint: ""        # HuggingFace repo with your checkpoint or adapter. Private while you work;
+  checkpoint: "ishitab/investigating-pager-qwen3-4b"        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
-  recipe: ""            # path of the Halo config you trained with
-  command: ""           # the training command you ran. Its seed goes in result.seed.
-  dataset: ""           # where your FULL training dataset is, on HuggingFace
-  dataset_code: ""      # path of the code that generated it
-  generated_with: []    # models that generated the data, each as "<service>: <model>"
-  eval_command: ""      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
-  eval_data: ""         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
+  recipe: "examples/sft/qwen3/qwen3-4b-investigating-pager-sft-lora.yaml"            # path of the Halo config you trained with
+  command: "bash scripts/grounded_pager/train_investigating_pager.sh /tmp/investigating-pager"           # the training command you ran. Its seed goes in result.seed.
+  dataset: "ishitab/investigating-pager-sft-v5b"           # where your FULL training dataset is, on HuggingFace
+  dataset_code: "scripts/grounded_pager/build_investigation_v5.sh"      # path of the code that generated it
+  generated_with: ["nebius: openai/gpt-oss-120b"]    # models that generated the data, each as "<service>: <model>"
+  eval_command: "python scripts/grounded_pager/investigation_eval_local.py --model ishitab/investigating-pager-qwen3-4b --seeds 0 1 2 --out /tmp/investigating-pager-eval"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
+  eval_data: "Generated with the eval by scripts/grounded_pager/generate.py (test and heldout splits; --item_seed_offset draws fresh items), plus scripts/grounded_pager/realworld/incidents.jsonl"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
@@ -120,7 +128,7 @@ finetune:
 # Every platform you list must also be in the "Platforms used" section of your writeup: what ran where, how
 # much, and why. A platform you don't disclose there can't count toward its partner's track.
 partner:
-  used: ""          # which partner platforms you used, and for what
+  used: "Modal: every training run, adapter merge and eval, on 1x H100 per job. Nebius Token Factory: openai/gpt-oss-120b wrote the teacher trajectories."          # which partner platforms you used, and for what
   url: ""           # where to look at what you built, for example a demo
   video: ""
 
@@ -155,10 +163,11 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
-artifacts: []       # paths with logs, traces or profiles
-agents: []          # coding agents used: - {name: "Claude Code", model: "..."}
-notes: ""           # free form: anything else the judges should know
-limitations: ""     # free form: where it does not help, what it costs, what you did not test
+artifacts: ["scripts/grounded_pager/results"]       # paths with logs, traces or profiles
+agents:
+  - {name: "Claude Code", model: "claude-opus-5-5"}          # coding agents used: - {name: "Claude Code", model: "..."}
+notes: "On ft-hf the reproduce command is the training command. It writes the merged model to /tmp/investigating-pager/merged, which eval_command takes as --model. The OpenRCA scores come from a guided setup (a half-hour window, an overview line and the list of possible causes), so they are not comparable with the official OpenRCA leaderboard. OpenRCA development sets (Bank 2021-03-04 and the Telecom days) were used while building the OpenRCA adapter; Market was scored once, blind."           # free form: anything else the judges should know
+limitations: "On the 30 hand-written incidents this model scores 82.2, below the earlier v3 checkpoint's 95.6. On OpenRCA Market every correct answer is a host-level fault (75 of 153 host episodes, 0 of 141 pod or service episodes). Two fault families held out of training reach about 50%, not the 91% of trained families. The 95 OpenRCA rows in the training data are CC BY-NC 4.0."     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.

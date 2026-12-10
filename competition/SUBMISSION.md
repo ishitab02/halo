@@ -9,34 +9,66 @@ update this file in the same commit as the manifest, and state no number here th
 - Model: `Qwen/Qwen3-4B-Instruct-2507` <!-- its Hub ID, for example openai/gpt-oss-20b: the same value as extra.model in submission.yaml -->
 - Category (optimization tracks): <!-- data-processing | tokenization | sft-step-time | async-rl | weight-sync | other -->
 - Reference row (optimization tracks): <!-- the row ID, the same value as extra.reference_row in submission.yaml -->
-- Best-use tracks: <!-- modal, baseten, nebius, openrouter, firecrawl, lovable, white-circle, or none -->
+- Best-use tracks: modal, nebius <!-- modal, baseten, nebius, openrouter, firecrawl, lovable, white-circle, or none -->
 - Team lead: @ishitab02 <!-- @github-handle -->
-- Branch of the public fork that holds the final code: `grounded-pager` <!-- for example work -->
+- Branch of the public fork that holds the final code: `investigating-pager` <!-- for example work -->
 
 ## What changed and why
 
 <!-- Three to six sentences: what you changed, where in Halo, and why it is better. -->
+
+Investigating Pager is Qwen3-4B-Instruct-2507 trained with Halo LoRA SFT to work an on-call page. It reads logs, metrics, events and the dependency map through four tools, at most 8 calls, then names the root cause as `service|fault` and cites the log lines that prove it. The base model rarely finishes this task in the required format. The training data is 1,740 rows: simulated incidents investigated by a gpt-oss-120b teacher or a scripted demonstrator, 95 rows of real OpenRCA Bank telemetry, and 261 UltraChat rows to hold general ability. Every simulated label comes from the simulator, and a teacher trajectory is kept only when a deterministic checker confirms its answer and its evidence. No Halo code changed: the work is configs, scripts, data and tests under `scripts/grounded_pager/`, `examples/sft/qwen3/` and `tests/cpu/grounded_pager/`.
 
 ## Result
 
 <!-- The headline number without and with your change, the unit, and the conditions that fix it: GPU type and
 count, model, sequence length, batch size, seed, repeats. Then one line per measured point, slowdowns included. -->
 
+Grounded-correct on the test split (the answer is right and the cited lines prove it), 100 incidents, mean of 3 sampling seeds: base 1.7%, trained 90.7%. Sampling at temperature 0.7, top_p 0.8, top_k 20, 1,024 new tokens per turn; 1x H100; training seed 42.
+
+| Point | Base | Trained |
+|---|---:|---:|
+| test, 100 incidents, grounded-correct % | 1.7 | 90.7 |
+| heldout split, 200 incidents of two fault families never trained on, grounded-correct % | 3.0 | 46.8 |
+| heldout, 500 incidents, grounded-correct % | 1.9 | 48.1 |
+| realworld, 30 hand-written incidents, grounded-correct % | 3.3 | 82.2 |
+| fresh test, 100 new-seed incidents, grounded-correct % | 0.7 | 91.3 |
+| fresh heldout, 200 new-seed incidents, grounded-correct % | 0.8 | 50.7 |
+| OpenRCA Market, real system never trained on, root component right % | 2.7 | 25.5 |
+| general check, 80 prompts, prompts passed | 75 | 73 |
+
 ## How to reproduce
 
 ```bash
 # the one command from run.command in submission.yaml
+bash scripts/grounded_pager/train_investigating_pager.sh /tmp/investigating-pager
 ```
 
 <!-- GPUs it needs, the GPU type you measured on, and how many minutes it takes. -->
+
+One H100, inside the Halo image from the checkout root. It trains the LoRA from `examples/sft/qwen3/qwen3-4b-investigating-pager-sft-lora.yaml` on the HuggingFace dataset `ishitab/investigating-pager-sft-v5b` and merges it into `/tmp/investigating-pager/merged`. To score a model, base or trained:
+
+```bash
+python scripts/grounded_pager/investigation_eval_local.py --model ishitab/investigating-pager-qwen3-4b --seeds 0 1 2 --out /tmp/investigating-pager-eval
+```
+
+Add `--item_seed_offset <n>` for fresh items.
 
 ## What it builds on
 
 <!-- Anyone else's published work you reused, with links, or "nothing". The same entries as builds_on. -->
 
+To be filled with the team.
+
 ## Limits
 
 <!-- Where it does not help, what it costs, what you did not test. -->
+
+- On the hand-written incidents the trained model scores below an earlier checkpoint of ours (82.2 against 95.6).
+- On OpenRCA Market every correct answer is a host-level fault; pod and service faults are never found.
+- The two fault families held out of training reach about half, not the 91% of trained families.
+- The OpenRCA setup is guided (a half-hour window, an overview line, the list of possible causes) and is not comparable with the official OpenRCA leaderboard.
+- The 95 OpenRCA rows in the training data are CC BY-NC 4.0.
 
 ## Acknowledgment
 
