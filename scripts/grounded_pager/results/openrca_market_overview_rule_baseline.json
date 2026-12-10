@@ -1,0 +1,65 @@
+{
+  "benchmark": "OpenRCA Market (cloudbed-1 and cloudbed-2), guided adaptation, 98 incidents",
+  "rows_file": "openrca_market_blind.jsonl",
+  "rule": "answer the first service named on the overview line (the answer-blind anomaly ranking shown to the model), stripped of its 'N of M' count",
+  "metric": "root component exactly right",
+  "computed_after": "the single blind scoring of v5b and base (Dec 9); nothing in the model, data or adapter changed",
+  "overview_first_pick": {
+    "hits": "19/98",
+    "rate": 0.1939,
+    "host_faults": "19/51",
+    "pod_or_service_faults": "0/47"
+  },
+  "sft_v5b": {
+    "hits": "75/294",
+    "rate": 0.2551,
+    "answers_equal_to_overview_first_pick": "148/294"
+  },
+  "sft_v5b_minus_rule": {
+    "diff": 0.0612,
+    "ci95_low": -0.017,
+    "ci95_high": 0.143,
+    "method": "incident-level bootstrap over per-incident v5b hit rate minus rule hit, 2,000 resamples, seed 0",
+    "significant": false
+  },
+  "reading": "Most of v5b's Market score comes from following the overview line's first pick. Its edge over that rule is +6.1 points and not significant. Pod and service roots are named inside an overview entry (as part of a host_pod name) in 36 of 47 such incidents, yet neither the rule nor v5b names them.",
+  "root_in_overview_by_rank": {
+    "top1_all": {
+      "exact_entry": "19/98",
+      "inside_an_entry_name": "44/98"
+    },
+    "top1_host": {
+      "exact_entry": "19/51",
+      "inside_an_entry_name": "22/51"
+    },
+    "top1_pod_or_service": {
+      "exact_entry": "0/47",
+      "inside_an_entry_name": "22/47"
+    },
+    "top3_all": {
+      "exact_entry": "40/98",
+      "inside_an_entry_name": "74/98"
+    },
+    "top3_host": {
+      "exact_entry": "40/51",
+      "inside_an_entry_name": "42/51"
+    },
+    "top3_pod_or_service": {
+      "exact_entry": "0/47",
+      "inside_an_entry_name": "32/47"
+    },
+    "top5_all": {
+      "exact_entry": "41/98",
+      "inside_an_entry_name": "79/98"
+    },
+    "top5_host": {
+      "exact_entry": "41/51",
+      "inside_an_entry_name": "43/51"
+    },
+    "top5_pod_or_service": {
+      "exact_entry": "0/47",
+      "inside_an_entry_name": "36/47"
+    }
+  },
+  "note_on_entry_names": "An overview entry can name a host and a pod together (for example node_6_shippingservice_1). 'exact_entry' counts an entry equal to the root; 'inside_an_entry_name' counts the root appearing as a whole _-separated part of an entry."
+}
