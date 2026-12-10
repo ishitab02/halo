@@ -12,7 +12,7 @@ model_name_or_path: Qwen/Qwen3-4B-Instruct-2507
 
 # --- Dataset ---
 dataset:
-- ishitab/investigating-pager-sft-v5b
+- investigating-pager/investigating-pager-sft-v5b
 conversation_field: messages
 tools_field: tools
 assistant_message_template: "<|im_start|>assistant\n"

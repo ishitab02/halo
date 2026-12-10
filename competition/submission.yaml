@@ -58,7 +58,7 @@ run:
   config: "examples/sft/qwen3/qwen3-4b-investigating-pager-sft-lora.yaml"        # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
   hardware: "H100"      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
-  minutes: null     # how long the command takes on that hardware
+  minutes: 15     # how long the command takes on that hardware
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
@@ -110,14 +110,14 @@ optimization:
 # 5. Post-training tracks                                                                         (ft-* only)
 # ------------------------------------------------------------------------------------------------------------
 finetune:
-  checkpoint: "ishitab/investigating-pager-qwen3-4b"        # HuggingFace repo with your checkpoint or adapter. Private while you work;
+  checkpoint: "investigating-pager/investigating-pager-qwen3-4b"        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
   recipe: "examples/sft/qwen3/qwen3-4b-investigating-pager-sft-lora.yaml"            # path of the Halo config you trained with
   command: "bash scripts/grounded_pager/train_investigating_pager.sh /tmp/investigating-pager"           # the training command you ran. Its seed goes in result.seed.
-  dataset: "ishitab/investigating-pager-sft-v5b"           # where your FULL training dataset is, on HuggingFace
+  dataset: "investigating-pager/investigating-pager-sft-v5b"           # where your FULL training dataset is, on HuggingFace
   dataset_code: "scripts/grounded_pager/build_investigation_v5.sh"      # path of the code that generated it
   generated_with: ["nebius: openai/gpt-oss-120b"]    # models that generated the data, each as "<service>: <model>"
-  eval_command: "python scripts/grounded_pager/investigation_eval_local.py --model ishitab/investigating-pager-qwen3-4b --seeds 0 1 2 --out /tmp/investigating-pager-eval"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
+  eval_command: "python scripts/grounded_pager/investigation_eval_local.py --model investigating-pager/investigating-pager-qwen3-4b --seeds 0 1 2 --out /tmp/investigating-pager-eval"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
   eval_data: "Generated with the eval by scripts/grounded_pager/generate.py (test and heldout splits; --item_seed_offset draws fresh items), plus scripts/grounded_pager/realworld/incidents.jsonl"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
@@ -157,7 +157,9 @@ final_review: false
 #      https://huggingface.co/ address here. An archive under 10 MB can be committed instead: list its path,
 #      for example trajectories.tar.gz.
 trajectories: []
-builds_on: []       # anyone else's published work you reused. You only get credit for what you add on top.
+builds_on:          # anyone else's published work you reused. You only get credit for what you add on top.
+  - "OpenRCA (Microsoft; Xu et al., ICLR 2025), https://github.com/microsoft/OpenRCA: Bank telemetry and labels for 95 training rows, and Bank, Telecom and Market data for the real-system evals; our OpenRCA adapter follows its task design. Telemetry and labels CC BY-NC 4.0."
+  - "UltraChat 200k (HuggingFaceH4/ultrachat_200k), https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k: 261 general-chat rows copied unchanged into the training data. MIT."
 writeup: ""         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
                     # without signing in. Required with final_review: true. Keep it online until results
                     # are out. Cover: what you did and why, method, results, how to
@@ -166,8 +168,8 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
 artifacts: ["scripts/grounded_pager/results"]       # paths with logs, traces or profiles
 agents:
   - {name: "Claude Code", model: "claude-opus-5-5"}          # coding agents used: - {name: "Claude Code", model: "..."}
-notes: "On ft-hf the reproduce command is the training command. It writes the merged model to /tmp/investigating-pager/merged, which eval_command takes as --model. The OpenRCA scores come from a guided setup (a half-hour window, an overview line and the list of possible causes), so they are not comparable with the official OpenRCA leaderboard. OpenRCA development sets (Bank 2021-03-04 and the Telecom days) were used while building the OpenRCA adapter; Market was scored once, blind. Base result files record generator_version 1.4.0 and v5b files 1.6.0; the later versions only add splits, so the test, heldout and fresh items are identical."           # free form: anything else the judges should know
-limitations: "On the 30 realworld incidents (drafted from public postmortems) this model scores 82.2, below the earlier v3 checkpoint's 95.6. On OpenRCA Market every correct answer is a host-level fault (75 of 153 host episodes, 0 of 141 pod or service episodes). The two fault families held out of training average 48.1% on heldout-500 against 90.7% for trained families, and split sharply: clock_skew 89.8%, queue_consumer_stall 8.1%. The training data was checked against every eval set (test, heldout, fresh items, realworld, OpenRCA Bank, Telecom and Market): 0 exact duplicates, highest MinHash similarity 0.094 (results/contamination_v5b.json). The 95 OpenRCA rows in the training data are CC BY-NC 4.0."     # free form: where it does not help, what it costs, what you did not test
+notes: "On ft-hf the reproduce command is the training command. It writes the merged model to /tmp/investigating-pager/merged, which eval_command takes as --model. Run from a clean checkout on 1x H100 it took 857 s for training and merging, and the retrained model scored test 91.7, heldout 200 49.8 and realworld 88.9 (results/retrained_clean_checkout_eval.json); a retrain is not bit-identical, and the reported numbers are those of the published checkpoint. The OpenRCA scores come from a guided setup (a half-hour window, an overview line and the list of possible causes), so they are not comparable with the official OpenRCA leaderboard. OpenRCA development sets (Bank 2021-03-04 and the Telecom days) were used while building the OpenRCA adapter; Market was scored once, blind. Base result files record generator_version 1.4.0 and v5b files 1.6.0; the later versions only add splits, so the test, heldout and fresh items are identical."           # free form: anything else the judges should know
+limitations: "On the 30 realworld incidents (drafted from public postmortems) this model scores 82.2, below the earlier v3 checkpoint's 95.6. A scripted rule with no model (read metrics, name the service whose metric crosses a fault threshold) scores 76.7 on that set (results/scripted_policies_test_heldout500_realworld.json). On heldout queue_consumer_stall the model's 8.1% is below the scripted demonstrator's 34.5% (results/scripted_demonstrator_test_heldout500_realworld.json). On OpenRCA Market most of the score comes from the overview line: answering its first service with no model is right on 19.4% of incidents, and v5b's 25.5% beats that rule by 6.1 points (-1.7 to 14.3), not significant (results/openrca_market_overview_rule_baseline.json). Every correct v5b answer there is a host-level fault (75 of 153 host episodes, 0 of 141 pod or service episodes). The two fault families held out of training average 48.1% on heldout-500 against 90.7% for trained families, and split sharply: clock_skew 89.8%, queue_consumer_stall 8.1%. The training data was checked against every eval set (test, heldout, fresh items, realworld, OpenRCA Bank, Telecom and Market): 0 exact duplicates, highest MinHash similarity 0.094 (results/contamination_v5b.json). The 95 OpenRCA rows in the training data are CC BY-NC 4.0."     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
