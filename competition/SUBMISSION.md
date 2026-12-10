@@ -31,11 +31,11 @@ Grounded-correct on the test split (the answer is right and the cited lines prov
 | test, 100 incidents, grounded-correct % | 1.7 | 90.7 |
 | heldout split, 200 incidents of two fault families never trained on, grounded-correct % | 3.0 | 46.8 |
 | heldout, 500 incidents, grounded-correct % | 1.9 | 48.1 |
-| realworld, 30 hand-written incidents, grounded-correct % | 3.3 | 82.2 |
+| realworld, 30 incidents drafted from public postmortems and human-reviewed, grounded-correct % | 3.3 | 82.2 |
 | fresh test, 100 new-seed incidents, grounded-correct % | 0.7 | 91.3 |
 | fresh heldout, 200 new-seed incidents, grounded-correct % | 0.8 | 50.7 |
 | OpenRCA Market, real system never trained on, root component right % | 2.7 | 25.5 |
-| general check, 80 prompts, prompts passed | 75 | 73 |
+| general check, 80 prompts, greedy, 1 run, prompts passed | 75 | 73 |
 
 ## How to reproduce
 
@@ -64,9 +64,9 @@ To be filled with the team.
 
 <!-- Where it does not help, what it costs, what you did not test. -->
 
-- On the hand-written incidents the trained model scores below an earlier checkpoint of ours (82.2 against 95.6).
+- On the 30 realworld incidents the trained model scores below an earlier checkpoint of ours (82.2 against 95.6).
 - On OpenRCA Market every correct answer is a host-level fault; pod and service faults are never found.
-- The two fault families held out of training reach about half, not the 91% of trained families.
+- The two fault families held out of training split sharply on heldout-500: clock_skew 89.8%, queue_consumer_stall 8.1%.
 - The OpenRCA setup is guided (a half-hour window, an overview line, the list of possible causes) and is not comparable with the official OpenRCA leaderboard.
 - The 95 OpenRCA rows in the training data are CC BY-NC 4.0.
 

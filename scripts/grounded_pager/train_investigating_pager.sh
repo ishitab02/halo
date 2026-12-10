@@ -13,7 +13,8 @@ case "$out/" in
 esac
 
 python scripts/training/sft.py "$config" --output_dir="$out/sft-lora" --report_to=none
-adapter=$(ls -t "$out"/sft-lora/adapter_model.safetensors "$out"/sft-lora/checkpoint-*/adapter_model.safetensors 2>/dev/null | head -1)
+# Halo saves the adapter in each epoch's checkpoint-<step> directory; the last step is the finished run.
+adapter=$(find "$out/sft-lora" -path "*/checkpoint-*/adapter_model.safetensors" | sort -V | tail -1)
 [ -n "$adapter" ] || { echo "no adapter_model.safetensors under $out/sft-lora" >&2 && exit 1; }
 python scripts/after_training/merge_peft_adapters.py --adapter_dir "$(dirname "$adapter")" --output_dir "$out/merged"
 echo "merged model: $out/merged"

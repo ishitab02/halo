@@ -1,4 +1,4 @@
-"""Standalone judge-runnable Grounded Pager investigation eval: multi-turn tool-calling loop over
+"""Standalone rerunnable Grounded Pager investigation eval: multi-turn tool-calling loop over
 ``Investigation`` (``call_budget=8``, ``max_turns=12``), pure-Python mock backend for CPU tests, and batched
 in-process ``transformers`` inference for single-GPU runs. Run: ``python
 scripts/grounded_pager/investigation_eval_local.py --model Qwen/Qwen3-4B-Instruct-2507 --out /tmp/gp-out``."""
@@ -1009,7 +1009,7 @@ def default_splits() -> list[str]:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Standalone judge-runnable Grounded Pager investigation eval (transformers or mock backend)."
+        description="Standalone rerunnable Grounded Pager investigation eval (transformers or mock backend)."
     )
     parser.add_argument("--model", required=True, help="Public Hub id or local model directory.")
     parser.add_argument(

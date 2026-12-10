@@ -1,0 +1,91 @@
+{
+  "train_files": [
+    "investigation_sft_mixed_v5b.jsonl"
+  ],
+  "eval_files": [
+    "test300.jsonl",
+    "heldout200.jsonl",
+    "fresh_heldout300.jsonl",
+    "fresh_test_424242.jsonl",
+    "fresh_heldout_424242.jsonl",
+    "scripts/grounded_pager/realworld/incidents.jsonl",
+    "openrca_bank_test_v2.jsonl",
+    "openrca_telecom_test.jsonl",
+    "openrca_market_blind.jsonl"
+  ],
+  "train_rows": 1740,
+  "eval_rows": 1258,
+  "shingle_tokens": 5,
+  "permutations": 128,
+  "bands": 64,
+  "near_duplicate_threshold": 0.8,
+  "exact_duplicate_pairs": 0,
+  "exact_duplicates": [],
+  "max_jaccard_estimate": 0.09375,
+  "pairs_above_threshold": 0,
+  "eval_rows_without_candidate": 1188,
+  "max_similarity_histogram": {
+    "0.0-0.1": 1258,
+    "0.1-0.2": 0,
+    "0.2-0.3": 0,
+    "0.3-0.4": 0,
+    "0.4-0.5": 0,
+    "0.5-0.6": 0,
+    "0.6-0.7": 0,
+    "0.7-0.8": 0,
+    "0.8-0.9": 0,
+    "0.9-1.0": 0
+  },
+  "top_pairs": [
+    {
+      "train_id": "openrca-bank-2-763d9d46",
+      "eval_id": "openrca-bank-1-e2e5e573",
+      "jaccard_estimate": 0.09375
+    },
+    {
+      "train_id": "openrca-bank-54-b4a5e331",
+      "eval_id": "openrca-bank-45-bc494998",
+      "jaccard_estimate": 0.0859375
+    },
+    {
+      "train_id": "openrca-bank-92-373e9e4f",
+      "eval_id": "openrca-bank-49-a24c22e0",
+      "jaccard_estimate": 0.0859375
+    },
+    {
+      "train_id": "openrca-bank-92-373e9e4f",
+      "eval_id": "openrca-bank-52-22b607c9",
+      "jaccard_estimate": 0.0859375
+    },
+    {
+      "train_id": "openrca-bank-124-2be959b7",
+      "eval_id": "openrca-bank-49-a24c22e0",
+      "jaccard_estimate": 0.078125
+    },
+    {
+      "train_id": "openrca-bank-124-2be959b7",
+      "eval_id": "openrca-bank-52-22b607c9",
+      "jaccard_estimate": 0.078125
+    },
+    {
+      "train_id": "openrca-bank-115-e1743baf",
+      "eval_id": "openrca-bank-45-bc494998",
+      "jaccard_estimate": 0.0703125
+    },
+    {
+      "train_id": "openrca-bank-7-567f0d6f",
+      "eval_id": "openrca-bank-49-a24c22e0",
+      "jaccard_estimate": 0.0703125
+    },
+    {
+      "train_id": "openrca-bank-7-567f0d6f",
+      "eval_id": "openrca-bank-52-22b607c9",
+      "jaccard_estimate": 0.0703125
+    },
+    {
+      "train_id": "openrca-bank-87-282df0fd",
+      "eval_id": "openrca-bank-46-1f199a9e",
+      "jaccard_estimate": 0.0625
+    }
+  ]
+}

@@ -34,7 +34,7 @@ partner_tracks: ["modal", "nebius"]
 title: "Investigating Pager: a 4B on-call model that investigates an incident with tools and names its root cause"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: "Qwen3-4B-Instruct-2507 trained with Halo LoRA SFT to investigate a production incident through four tools (read_logs, read_metrics, read_events, list_dependencies) within an 8-call budget, then answer service|fault and cite the log lines that prove it. Training data: 1,740 rows of simulated incidents with trajectories from a gpt-oss-120b teacher (kept only when a deterministic checker confirmed the answer and the evidence) and from a scripted demonstrator, 95 rows of real OpenRCA Bank telemetry, and 261 UltraChat rows to hold general ability. Labels come from the simulator, never from a model. The eval scores a model on generated test incidents, on two fault families never trained on, on 30 hand-written incidents, and can draw fresh items from new seeds."
+description: "Qwen3-4B-Instruct-2507 trained with Halo LoRA SFT to investigate a production incident through four tools (read_logs, read_metrics, read_events, list_dependencies) within an 8-call budget, then answer service|fault and cite the log lines that prove it. Training data, 1,740 rows: 511 simulated incidents with trajectories from a gpt-oss-120b teacher (kept only when a deterministic checker confirmed the answer and the evidence), 873 with trajectories from a scripted demonstrator, 95 rows of real OpenRCA Bank telemetry, and 261 UltraChat rows to hold general ability. Labels come from the simulator, never from a model. The eval scores a model on generated test incidents, on two fault families never trained on, on 30 incidents drafted from public postmortems and reviewed by a team member, and can draw fresh items from new seeds."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -83,11 +83,11 @@ result:
     - {label: "test, 100 incidents, grounded-correct %", baseline: 1.7, value: 90.7}
     - {label: "heldout split, 200 incidents of two fault families never trained on, grounded-correct %", baseline: 3.0, value: 46.8}
     - {label: "heldout, 500 incidents (the 200 plus 300 fresh_heldout), grounded-correct %", baseline: 1.9, value: 48.1}
-    - {label: "realworld, 30 hand-written incidents, grounded-correct %", baseline: 3.3, value: 82.2}
+    - {label: "realworld, 30 incidents drafted from public postmortems and human-reviewed, grounded-correct %", baseline: 3.3, value: 82.2}
     - {label: "fresh test, 100 new-seed incidents (item_seed_offset 424242), grounded-correct %", baseline: 0.7, value: 91.3}
     - {label: "fresh heldout, 200 new-seed incidents (item_seed_offset 424242), grounded-correct %", baseline: 0.8, value: 50.7}
     - {label: "OpenRCA Market, 98 real incidents x 3 seeds, system never trained on, root component right %", baseline: 2.7, value: 25.5}
-    - {label: "general check, 80 prompts (instruction following, knowledge, math, tool use), prompts passed", baseline: 75, value: 73}
+    - {label: "general check, 80 prompts (instruction following, knowledge, math, tool use), greedy, 1 run, prompts passed", baseline: 75, value: 73}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -166,8 +166,8 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
 artifacts: ["scripts/grounded_pager/results"]       # paths with logs, traces or profiles
 agents:
   - {name: "Claude Code", model: "claude-opus-5-5"}          # coding agents used: - {name: "Claude Code", model: "..."}
-notes: "On ft-hf the reproduce command is the training command. It writes the merged model to /tmp/investigating-pager/merged, which eval_command takes as --model. The OpenRCA scores come from a guided setup (a half-hour window, an overview line and the list of possible causes), so they are not comparable with the official OpenRCA leaderboard. OpenRCA development sets (Bank 2021-03-04 and the Telecom days) were used while building the OpenRCA adapter; Market was scored once, blind."           # free form: anything else the judges should know
-limitations: "On the 30 hand-written incidents this model scores 82.2, below the earlier v3 checkpoint's 95.6. On OpenRCA Market every correct answer is a host-level fault (75 of 153 host episodes, 0 of 141 pod or service episodes). Two fault families held out of training reach about 50%, not the 91% of trained families. The 95 OpenRCA rows in the training data are CC BY-NC 4.0."     # free form: where it does not help, what it costs, what you did not test
+notes: "On ft-hf the reproduce command is the training command. It writes the merged model to /tmp/investigating-pager/merged, which eval_command takes as --model. The OpenRCA scores come from a guided setup (a half-hour window, an overview line and the list of possible causes), so they are not comparable with the official OpenRCA leaderboard. OpenRCA development sets (Bank 2021-03-04 and the Telecom days) were used while building the OpenRCA adapter; Market was scored once, blind. Base result files record generator_version 1.4.0 and v5b files 1.6.0; the later versions only add splits, so the test, heldout and fresh items are identical."           # free form: anything else the judges should know
+limitations: "On the 30 realworld incidents (drafted from public postmortems) this model scores 82.2, below the earlier v3 checkpoint's 95.6. On OpenRCA Market every correct answer is a host-level fault (75 of 153 host episodes, 0 of 141 pod or service episodes). The two fault families held out of training average 48.1% on heldout-500 against 90.7% for trained families, and split sharply: clock_skew 89.8%, queue_consumer_stall 8.1%. The training data was checked against every eval set (test, heldout, fresh items, realworld, OpenRCA Bank, Telecom and Market): 0 exact duplicates, highest MinHash similarity 0.094 (results/contamination_v5b.json). The 95 OpenRCA rows in the training data are CC BY-NC 4.0."     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
