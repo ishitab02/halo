@@ -1081,7 +1081,21 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return args
 
 
-def main(argv: list[str] | None = None) -> None:
+def _backend_from_args(args: argparse.Namespace, sampling: pager_eval.Sampling) -> AgentBackend:
+    if args.backend == "mock_echo":
+        return MockAgentBackend(mode="echo")
+    if args.base_url:
+        api_key = None
+        if args.api_key_env:
+            if args.api_key_env not in os.environ:
+                raise SystemExit(f"--api_key_env names {args.api_key_env}, which is not set in the environment")
+            api_key = os.environ[args.api_key_env]
+        return OpenAIAgentBackend(args.base_url, args.model, sampling, args.batch_size, api_key)
+    return build_transformers_agent_backend(args.model, args.batch_size, sampling)
+
+
+def main(argv: list[str] | None = None, backend: AgentBackend | None = None) -> None:
+    """Run the eval CLI; ``backend``, when given, replaces the one ``--backend`` would build."""
     args = parse_args(argv)
     pager_eval.require_outside_repo(args.out)
     splits = list(args.splits) if args.splits is not None else default_splits()
@@ -1105,17 +1119,8 @@ def main(argv: list[str] | None = None) -> None:
         top_k=args.top_k,
         max_new_tokens=args.max_new_tokens,
     )
-    if args.backend == "mock_echo":
-        backend: AgentBackend = MockAgentBackend(mode="echo")
-    elif args.base_url:
-        api_key = None
-        if args.api_key_env:
-            if args.api_key_env not in os.environ:
-                raise SystemExit(f"--api_key_env names {args.api_key_env}, which is not set in the environment")
-            api_key = os.environ[args.api_key_env]
-        backend = OpenAIAgentBackend(args.base_url, args.model, sampling, args.batch_size, api_key)
-    else:
-        backend = build_transformers_agent_backend(args.model, args.batch_size, sampling)
+    if backend is None:
+        backend = _backend_from_args(args, sampling)
 
     summary = evaluate(
         backend,
