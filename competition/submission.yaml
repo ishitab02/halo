@@ -28,7 +28,7 @@ track: "ft-hf"
 # Best-use tracks this project also enters, one per partner platform you used:
 #   modal, baseten, nebius (Token Factory), openrouter, firecrawl, lovable, white-circle
 # They aren't separate projects. Each is judged on its own.
-partner_tracks: ["modal", "nebius"]
+partner_tracks: ["modal", "nebius", "lovable"]
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
 title: "Investigating Pager: a 4B on-call model that investigates an incident with tools and names its root cause"
@@ -128,7 +128,7 @@ finetune:
 # Every platform you list must also be in the "Platforms used" section of your writeup: what ran where, how
 # much, and why. A platform you don't disclose there can't count toward its partner's track.
 partner:
-  used: "Modal: every training run, adapter merge and eval, on 1x H100 per job. Nebius Token Factory: openai/gpt-oss-120b wrote the teacher trajectories."          # which partner platforms you used, and for what
+  used: "Modal: every training run, adapter merge and eval, on 1x H100 per job. Nebius Token Factory: openai/gpt-oss-120b wrote the teacher trajectories. Lovable: the project page, with the writeup and a replay viewer that steps through 8 recorded episodes of the submitted model, failures included."          # which partner platforms you used, and for what
   url: ""           # where to look at what you built, for example a demo
   video: ""
 
@@ -156,7 +156,7 @@ final_review: false
 #   3. Upload the archive to a Hugging Face repository, public by your final submission, and list its
 #      https://huggingface.co/ address here. An archive under 10 MB can be committed instead: list its path,
 #      for example trajectories.tar.gz.
-trajectories: []
+trajectories: ["https://huggingface.co/datasets/investigating-pager/investigating-pager-trajectories"]
 builds_on:          # anyone else's published work you reused. You only get credit for what you add on top.
   - "OpenRCA (Microsoft; Xu et al., ICLR 2025), https://github.com/microsoft/OpenRCA: Bank telemetry and labels for 95 training rows, and Bank, Telecom and Market data for the real-system evals; our OpenRCA adapter follows its task design. Telemetry and labels CC BY-NC 4.0."
   - "UltraChat 200k (HuggingFaceH4/ultrachat_200k), https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k: 261 general-chat rows copied unchanged into the training data. MIT."
@@ -168,6 +168,10 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
 artifacts: ["scripts/grounded_pager/results"]       # paths with logs, traces or profiles
 agents:
   - {name: "Claude Code", model: "claude-opus-5-5"}          # coding agents used: - {name: "Claude Code", model: "..."}
+  - {name: "Claude Code", model: "claude-sonnet-5-5"}
+  - {name: "Antigravity CLI", model: "gemini-4-hydrogen"}
+  - {name: "Antigravity CLI", model: "gemini-4-neon"}
+  - {name: "Antigravity CLI", model: "gemini-4-carbon"}
 notes: "On ft-hf the reproduce command is the training command. It writes the merged model to /tmp/investigating-pager/merged, which eval_command takes as --model. Run from a clean checkout on 1x H100 it took 857 s for training and merging, and the retrained model scored test 91.7, heldout 200 49.8 and realworld 88.9 (results/retrained_clean_checkout_eval.json); a retrain is not bit-identical, and the reported numbers are those of the published checkpoint. The OpenRCA scores come from a guided setup (a half-hour window, an overview line and the list of possible causes), so they are not comparable with the official OpenRCA leaderboard. OpenRCA development sets (Bank 2021-03-04 and the Telecom days) were used while building the OpenRCA adapter; Market was scored once, blind. Base result files record generator_version 1.4.0 and v5b files 1.6.0; the later versions only add splits, so the test, heldout and fresh items are identical."           # free form: anything else the judges should know
 limitations: "On the 30 realworld incidents (drafted from public postmortems) this model scores 82.2, below the earlier v3 checkpoint's 95.6. A scripted rule with no model (read metrics, name the service whose metric crosses a fault threshold) scores 76.7 on that set (results/scripted_policies_test_heldout500_realworld.json). On heldout queue_consumer_stall the model's 8.1% is below the scripted demonstrator's 34.5% (results/scripted_demonstrator_test_heldout500_realworld.json). On OpenRCA Market most of the score comes from the overview line: answering its first service with no model is right on 19.4% of incidents, and v5b's 25.5% beats that rule by 6.1 points (-1.7 to 14.3), not significant (results/openrca_market_overview_rule_baseline.json). Every correct v5b answer there is a host-level fault (75 of 153 host episodes, 0 of 141 pod or service episodes). The two fault families held out of training average 48.1% on heldout-500 against 90.7% for trained families, and split sharply: clock_skew 89.8%, queue_consumer_stall 8.1%. The training data was checked against every eval set (test, heldout, fresh items, realworld, OpenRCA Bank, Telecom and Market): 0 exact duplicates, highest MinHash similarity 0.094 (results/contamination_v5b.json). The 95 OpenRCA rows in the training data are CC BY-NC 4.0."     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
